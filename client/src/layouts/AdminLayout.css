@@ -397,6 +397,18 @@
 .admin-table tbody tr:last-child td { border-bottom: 0; }
 .admin-table__primary { color: #202c53 !important; font-weight: 700; }
 .admin-table__note { margin: 12px 12px 0; color: #71809a; font-size: 11px; line-height: 1.5; }
+.admin-table__actions { display: flex; align-items: center; gap: 8px; }
+.admin-btn-action { height: 28px; padding: 0 10px; border-radius: 6px; font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, opacity .15s ease; }
+.admin-btn-action:disabled { opacity: .5; cursor: not-allowed; }
+.admin-btn-action--approve { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; }
+.admin-btn-action--approve:hover:not(:disabled) { border-color: #6ee7b7; background: #d1fae5; }
+.admin-btn-action--reject { border: 1px solid #fecdd3; background: #fff1f2; color: #9f1239; }
+.admin-btn-action--reject:hover:not(:disabled) { border-color: #fda4af; background: #ffe4e6; }
+.admin-feedback-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.admin-feedback-banner--success { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; }
+.admin-feedback-banner--error { border: 1px solid #fecdd3; background: #fff1f2; color: #9f1239; }
+.admin-feedback-banner__close { padding: 0 4px; border: 0; background: transparent; color: currentColor; font-size: 16px; font-weight: 700; cursor: pointer; opacity: .7; }
+.admin-feedback-banner__close:hover { opacity: 1; }
 .admin-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 20px; background: #fff7e8; color: #946200; font-size: 9px; font-weight: 700; }
 .admin-feature-card__status--unavailable { background: #f1f5f9; color: #64748b; }
 .admin-application-summary { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid #e8ebf4; border-radius: 12px; background: #fbfcff; color: #52617e; font-size: 12px; }
