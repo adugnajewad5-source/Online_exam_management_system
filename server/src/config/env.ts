@@ -1,0 +1,56 @@
+/**
+ * Environment configuration with runtime validation.
+ * The server fails fast on startup if any required variable is missing or invalid.
+ * Import `env` from here instead of accessing process.env directly.
+ */
+import { z } from 'zod';
+import dotenv from 'dotenv';
+dotenv.config();
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  MONGODB_URI: z
+    .string()
+    .min(1, 'MONGODB_URI is required')
+    .refine(
+      (value) => /^mongodb(?:\+srv)?:\/\//i.test(value),
+      'MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme',
+    ),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_ACCESS_EXPIRES: z.string().regex(/^\d+[smhd]$/).default('15m'),
+  JWT_REFRESH_EXPIRES: z.string().regex(/^\d+[smhd]$/).default('7d'),
+  UNIVERSITY_EMAIL_DOMAIN: z
+    .string()
+    .regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i)
+    .default('university.edu'),
+  INITIAL_ADMIN_EMAIL_EXCEPTION: z.string().email().transform((value) => value.toLowerCase()).optional(),
+  STUDENT_REGISTRATION_START: z.coerce.date().optional(),
+  STUDENT_REGISTRATION_END: z.coerce.date().optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  AGENDA_DB_COLLECTION: z.string().default('scheduled_jobs'),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('❌  Invalid environment variables:');
+  console.error(parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+if (
+  (parsed.data.STUDENT_REGISTRATION_START && !parsed.data.STUDENT_REGISTRATION_END) ||
+  (!parsed.data.STUDENT_REGISTRATION_START && parsed.data.STUDENT_REGISTRATION_END) ||
+  (parsed.data.STUDENT_REGISTRATION_START &&
+    parsed.data.STUDENT_REGISTRATION_END &&
+    parsed.data.STUDENT_REGISTRATION_START >= parsed.data.STUDENT_REGISTRATION_END)
+) {
+  console.error('Set both student registration dates, with the end date after the start date.');
+  process.exit(1);
+}
+
+export const env = parsed.data;
