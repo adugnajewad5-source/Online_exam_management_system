@@ -66,7 +66,11 @@ export function AdminFeatureCard({
       </span>
       <span className="admin-feature-card__description">{detail}</span>
       <span className="admin-feature-card__link">
-        {section.available ? 'View applications' : 'View module status'}
+        {section.available
+          ? section.key === 'applications'
+            ? 'View applications'
+            : 'View teachers'
+          : 'View module status'}
         <span aria-hidden="true">→</span>
       </span>
     </Link>

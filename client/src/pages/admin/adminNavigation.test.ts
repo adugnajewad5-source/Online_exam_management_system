@@ -16,15 +16,23 @@ describe('admin navigation', () => {
     );
   });
 
-  it('only marks the existing pending-applications service as connected', () => {
+  it('marks the applications and teachers services as connected', () => {
     const connected = adminSections.filter((section) => section.available);
-    expect(connected).toHaveLength(1);
+    expect(connected).toHaveLength(2);
+    expect(connected.map((section) => section.key)).toEqual([
+      'applications',
+      'teachers',
+    ]);
     expect(connected[0]).toMatchObject({
       key: 'applications',
       endpoint: '/users/students/pending',
     });
+    expect(connected[1]).toMatchObject({
+      key: 'teachers',
+      endpoint: '/users/teachers',
+    });
     expect(
       adminSections.filter((section) => !section.available).map((section) => section.key),
-    ).toEqual(['teachers', 'courses', 'exams', 'grading', 'results']);
+    ).toEqual(['courses', 'exams', 'grading', 'results']);
   });
 });

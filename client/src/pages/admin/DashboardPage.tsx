@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiSuccess } from '@exam-system/shared';
+import type { ApiSuccess, TeacherSummaryDto } from '@exam-system/shared';
 import { Link } from 'react-router-dom';
 import { AdminFeatureCard } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
@@ -24,6 +24,16 @@ export default function AdminDashboardPage() {
     },
   });
 
+  const teachers = useQuery({
+    queryKey: ['admin', 'teachers'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiSuccess<{ items: TeacherSummaryDto[] }>>(
+        '/users/teachers',
+      );
+      return data.data.items;
+    },
+  });
+
   const applicationDetail = applications.isPending
     ? 'Loading the current application list.'
     : applications.isError
@@ -31,6 +41,14 @@ export default function AdminDashboardPage() {
       : applications.data.length === 0
         ? 'No pending applications.'
         : `${applications.data.length} pending application${applications.data.length === 1 ? '' : 's'}.`;
+
+  const teacherDetail = teachers.isPending
+    ? 'Loading the teacher directory.'
+    : teachers.isError
+      ? 'Teacher data could not be loaded.'
+      : teachers.data.length === 0
+        ? 'No teachers registered.'
+        : `${teachers.data.length} registered teacher${teachers.data.length === 1 ? '' : 's'}.`;
 
   return (
     <>
@@ -44,31 +62,54 @@ export default function AdminDashboardPage() {
       </section>
 
       <section className="admin-feature-grid" aria-label="Administration areas">
-        {adminSections.map((section) => (
-          <AdminFeatureCard
-            key={section.key}
-            section={section}
-            detail={section.key === 'applications' ? applicationDetail : section.description}
-            statusLabel={
-              section.key === 'applications'
-                ? applications.isPending
+        {adminSections.map((section) => {
+          const detail =
+            section.key === 'applications'
+              ? applicationDetail
+              : section.key === 'teachers'
+                ? teacherDetail
+                : section.description;
+
+          const statusLabel =
+            section.key === 'applications'
+              ? applications.isPending
+                ? 'Loading'
+                : applications.isError
+                  ? 'Data unavailable'
+                  : 'Connected'
+              : section.key === 'teachers'
+                ? teachers.isPending
                   ? 'Loading'
-                  : applications.isError
+                  : teachers.isError
                     ? 'Data unavailable'
                     : 'Connected'
-                : 'Not connected'
-            }
-            tone={
-              section.key === 'applications'
-                ? applications.isPending
+                : 'Not connected';
+
+          const tone =
+            section.key === 'applications'
+              ? applications.isPending
+                ? 'loading'
+                : applications.isError
+                  ? 'error'
+                  : 'available'
+              : section.key === 'teachers'
+                ? teachers.isPending
                   ? 'loading'
-                  : applications.isError
+                  : teachers.isError
                     ? 'error'
                     : 'available'
-                : 'unavailable'
-            }
-          />
-        ))}
+                : 'unavailable';
+
+          return (
+            <AdminFeatureCard
+              key={section.key}
+              section={section}
+              detail={detail}
+              statusLabel={statusLabel}
+              tone={tone}
+            />
+          );
+        })}
       </section>
 
       <section className="admin-panel" aria-labelledby="admin-activity-title">

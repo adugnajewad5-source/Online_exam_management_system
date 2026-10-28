@@ -7,6 +7,7 @@ import { AdminModuleIcon } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
 import { apiClient } from '../../lib/axios';
 import { adminSections } from './adminNavigation';
+import { TeacherManagementSection } from './teachers/TeacherManagementSection';
 
 interface PendingApplicant {
   id: string;
@@ -58,41 +59,53 @@ export default function AdminSectionPage() {
     mutationFn: async ({
       studentId,
       decision,
-      studentName,
     }: {
       studentId: string;
       decision: 'approved' | 'rejected';
       studentName: string;
     }) => {
-      setActiveDecision({ id: studentId, decision });
       const { data } = await apiClient.patch<ApiSuccess<DecisionResponse>>(
         `/users/students/${studentId}/decision`,
         { decision },
       );
-      return { response: data.data, studentName, decision };
+      return data.data;
     },
-    onSuccess: ({ response, studentName, decision }) => {
+    onMutate: ({ studentId, decision }) => {
+      setActiveDecision({ id: studentId, decision });
+    },
+    onSuccess: (data, variables) => {
       void queryClient.invalidateQueries({
         queryKey: ['admin', 'pending-applications'],
       });
-      if (decision === 'approved' && response.studentFid) {
+      if (variables.decision === 'approved') {
+        const fidDetail = data.studentFid ? ` Assigned FID: ${data.studentFid}.` : '';
         setFeedback({
           type: 'success',
-          message: `Application approved for ${studentName}. Assigned institutional FID: ${response.studentFid}.`,
+          message: `Application for ${variables.studentName} approved.${fidDetail}`,
         });
-      } else {
-        setFeedback({
-          type: 'success',
-          message: `Application rejected for ${studentName}.`,
-        });
+        return;
       }
+      setFeedback({
+        type: 'success',
+        message: `Application for ${variables.studentName} rejected.`,
+      });
     },
-    onError: (error: unknown) => {
-      let message = 'Failed to submit decision. Please check your connection and try again.';
-      if (axios.isAxiosError(error) && error.response?.data) {
-        const errorData = error.response.data as { error?: { message?: string } };
-        if (errorData.error?.message) {
-          message = errorData.error.message;
+    onError: (error) => {
+      let message = 'Could not process decision. Try again.';
+      if (axios.isAxiosError(error)) {
+        if (error.response?.status === 409) {
+          message = 'This application was already decided by another administrator.';
+          void queryClient.invalidateQueries({
+            queryKey: ['admin', 'pending-applications'],
+          });
+        } else if (
+          error.response?.data &&
+          typeof error.response.data === 'object' &&
+          'error' in error.response.data
+        ) {
+          const apiError = (error.response.data as { error?: { message?: string } })
+            .error;
+          if (apiError?.message) message = apiError.message;
         }
       }
       setFeedback({ type: 'error', message });
@@ -132,7 +145,9 @@ export default function AdminSectionPage() {
               <h2>{section.label}</h2>
               <p>
                 {section.available
-                  ? 'Pending student applications from the account service.'
+                  ? section.key === 'applications'
+                    ? 'Pending student applications from the account service.'
+                    : 'Teacher directory and account management from the user service.'
                   : 'This area is shown for navigation, but its data service is not available yet.'}
               </p>
             </div>
@@ -173,6 +188,8 @@ export default function AdminSectionPage() {
             message="There is no backend endpoint for this module yet. No sample data or actions are shown."
           />
         )}
+
+        {section.key === 'teachers' && <TeacherManagementSection />}
 
         {section.key === 'applications' && applications.isPending && (
           <ContentState

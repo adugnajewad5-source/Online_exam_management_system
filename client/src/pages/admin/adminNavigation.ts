@@ -15,8 +15,9 @@ export const adminSections = [
     shortLabel: 'Teachers',
     path: '/admin/teachers',
     icon: 'teachers',
-    available: false,
+    available: true,
     description: 'Teacher directory and account management.',
+    endpoint: '/users/teachers',
   },
   {
     key: 'courses',
