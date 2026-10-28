@@ -19,6 +19,7 @@ import { errorHandler } from './middleware/errorHandler';
 import healthRouter from './modules/health/health.routes';
 import authRouter from './modules/auth/auth.routes';
 import usersRouter from './modules/users/users.routes';
+import academicRouter from './modules/academic/academic.routes';
 
 const app = express();
 
@@ -59,6 +60,7 @@ if (env.NODE_ENV !== 'test') {
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/academic', academicRouter);
 
 // 404 handler for unmatched routes
 app.use((_req, res) => {
