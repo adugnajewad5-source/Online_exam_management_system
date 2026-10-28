@@ -1,0 +1,551 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+
+.student-portal {
+  font-family: 'DM Sans', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172554;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 88% 5%, rgba(99, 102, 241, .08), transparent 28rem),
+    radial-gradient(ellipse at 12% 95%, rgba(14, 116, 144, .05), transparent 24rem),
+    #f5f7fc;
+}
+
+.student-portal,
+.student-portal * {
+  box-sizing: border-box;
+}
+
+/* ── Skip link ─────────────────────────────────────────────── */
+.student-skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 10px;
+  left: 10px;
+  padding: 10px 14px;
+  transform: translateY(-160%);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .2);
+  color: #312e81;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform .18s ease;
+}
+
+.student-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* ── Topbar ────────────────────────────────────────────────── */
+.student-topbar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px clamp(20px, 4vw, 56px);
+  border-bottom: 1px solid rgba(226, 232, 240, .85);
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(14px);
+}
+
+.student-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.student-brand__mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #dfe1ff;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #101b46 0%, #2a3b82 100%);
+  color: #ffffff;
+  font-family: 'Manrope', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(16, 27, 70, .15);
+}
+
+.student-brand__info strong {
+  display: block;
+  font-family: 'Manrope', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #172554;
+}
+
+.student-brand__info small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: .02em;
+}
+
+.student-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.student-profile-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid #e8ebf4;
+  border-radius: 12px;
+  background: #fbfcff;
+}
+
+.student-profile-pill__avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: #eef0ff;
+  color: #4338ca;
+  font-family: 'Manrope', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.student-profile-pill__meta strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.student-profile-pill__meta small {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #059669;
+}
+
+.student-btn-signout {
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid #fee2e2;
+  border-radius: 10px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .16s ease;
+}
+
+.student-btn-signout:hover:not(:disabled) {
+  border-color: #fca5a5;
+  background: #fee2e2;
+}
+
+.student-btn-signout:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+/* ── Content Layout ────────────────────────────────────────── */
+.student-content {
+  width: min(100%, 1240px);
+  margin: 0 auto;
+  padding: 34px clamp(20px, 4vw, 56px) 64px;
+}
+
+/* ── Hero Banner ───────────────────────────────────────────── */
+.student-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 32px 36px;
+  overflow: hidden;
+  border: 1px solid #dce2f2;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #101b46 0%, #1e2d6b 60%, #312e81 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 36px rgba(23, 37, 84, .12);
+  margin-bottom: 26px;
+}
+
+.student-hero::before {
+  position: absolute;
+  top: -90px;
+  right: -90px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .04);
+  content: "";
+  pointer-events: none;
+}
+
+.student-hero__eyebrow {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(199, 210, 254, .18);
+  color: #c7d2fe;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.student-hero h1 {
+  margin: 0 0 10px;
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -.03em;
+  color: #ffffff;
+}
+
+.student-hero p {
+  margin: 0;
+  max-width: 540px;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.student-hero__fid-card {
+  flex: 0 0 auto;
+  min-width: 260px;
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .08);
+  backdrop-filter: blur(10px);
+}
+
+.student-hero__fid-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #a5b4fc;
+  margin-bottom: 6px;
+}
+
+.student-hero__fid-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: 'Manrope', monospace, sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #ffffff;
+}
+
+.student-hero__fid-copy {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.student-hero__fid-copy:hover {
+  background: rgba(255, 255, 255, .22);
+}
+
+.student-hero__fid-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+/* ── Metrics Grid ──────────────────────────────────────────── */
+.student-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.student-metric-card {
+  padding: 18px 20px;
+  border: 1px solid #e8ebf4;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(23, 37, 84, .025);
+}
+
+.student-metric-card__label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #8490a8;
+  margin-bottom: 6px;
+}
+
+.student-metric-card__value {
+  display: block;
+  font-family: 'Manrope', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  color: #172554;
+  letter-spacing: -.02em;
+}
+
+.student-metric-card__subtext {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.student-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.student-status-badge--active {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+/* ── Section Panels ────────────────────────────────────────── */
+.student-section-panel {
+  padding: 24px;
+  border: 1px solid #e8ebf4;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(23, 37, 84, .025);
+  margin-bottom: 24px;
+}
+
+.student-section-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f4fa;
+}
+
+.student-section-panel__header h2 {
+  margin: 0;
+  font-family: 'Manrope', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: #1e293b;
+  letter-spacing: -.02em;
+}
+
+.student-section-panel__header p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* ── ContentState (Shared UI styles) ───────────────────────── */
+.content-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid #e8ebf4;
+  border-radius: 13px;
+  background: #fbfcff;
+}
+
+.content-state__mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: #eef0ff;
+  color: #4f46e5;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.content-state--error .content-state__mark {
+  background: #fff1f2;
+  color: #b42338;
+}
+
+.content-state--empty .content-state__mark {
+  background: #ecfdf5;
+  color: #087a55;
+}
+
+.content-state--loading .content-state__mark {
+  background: #eff6ff;
+  color: #3156a4;
+}
+
+.content-state__copy h3 {
+  margin: 2px 0 4px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.content-state__copy p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.content-state__action {
+  margin-top: 10px;
+  padding: 5px 12px;
+  border: 1px solid #c7d2fe;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #3730a3;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  transition: all .15s ease;
+}
+
+.content-state__action:hover {
+  background: #e0e7ff;
+}
+
+.content-state__spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #c7d2fe;
+  border-top-color: #4f46e5;
+  border-radius: 50%;
+  animation: student-spin .7s linear infinite;
+}
+
+@keyframes student-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Guidelines Grid ───────────────────────────────────────── */
+.student-guidelines-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.student-guideline-card {
+  padding: 16px 18px;
+  border: 1px solid #edf0f7;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.student-guideline-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.student-guideline-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #64748b;
+}
+
+/* ── Global Alert Banner ───────────────────────────────────── */
+.student-alert-banner {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid #fecdd3;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #9f1239;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ── Responsive rules ──────────────────────────────────────── */
+@media (max-width: 960px) {
+  .student-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .student-hero__fid-card {
+    width: 100%;
+  }
+
+  .student-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .student-guidelines-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .student-topbar {
+    padding: 12px 16px;
+  }
+
+  .student-content {
+    padding: 20px 16px 40px;
+  }
+
+  .student-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .student-profile-pill__meta {
+    display: none;
+  }
+}
+
