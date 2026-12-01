@@ -40,3 +40,47 @@ export interface JwtPayload {
   iat?: number;
   exp?: number;
 }
+
+/** Authenticated password change request */
+export interface ChangePasswordDto {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** Authenticated password change response */
+export interface ChangePasswordResponseDto {
+  message: string;
+}
+
+/** Minimal profile photo summary exposed in directory and roster listings */
+export interface ProfilePhotoSummaryDto {
+  url: string;
+}
+
+/** User profile photo attachment */
+export interface ProfilePhotoDto {
+  url: string;
+  publicId: string;
+  format?: string | undefined;
+  sizeBytes?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+  uploadedAt: string;
+}
+
+/** Upload profile photo request input */
+export interface UploadProfilePhotoDto {
+  dataUri: string;
+  filename?: string | undefined;
+}
+
+/** Sanitized user profile returned by /auth/me and auth responses */
+export interface UserProfileDto {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  studentFid?: string | undefined;
+  profilePhoto?: ProfilePhotoDto | undefined;
+}
+

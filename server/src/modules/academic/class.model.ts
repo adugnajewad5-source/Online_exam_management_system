@@ -7,6 +7,7 @@ export interface ClassDocument extends mongoose.Document {
   sectionCode: string;
   teacherId: mongoose.Types.ObjectId;
   capacity: number;
+  enrolledCount: number;
   status: AcademicStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -40,8 +41,13 @@ const classSchema = new Schema<ClassDocument>(
       type: Number,
       required: true,
       min: 1,
-      max: 500,
       default: 50,
+    },
+    enrolledCount: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
     },
     status: {
       type: String,

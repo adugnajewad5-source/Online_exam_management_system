@@ -42,6 +42,17 @@ export function AdminModuleIcon({
   );
 }
 
+const linkLabels: Record<AdminSection['key'], string> = {
+  applications: 'View applications',
+  teachers: 'View teachers',
+  courses: 'View courses',
+  exams: 'View exams',
+  grading: 'View grading',
+  results: 'View results',
+  'question-bank': 'View question bank',
+  'audit-logs': 'View audit logs',
+};
+
 export function AdminFeatureCard({
   section,
   detail,
@@ -66,11 +77,7 @@ export function AdminFeatureCard({
       </span>
       <span className="admin-feature-card__description">{detail}</span>
       <span className="admin-feature-card__link">
-        {section.available
-          ? section.key === 'applications'
-            ? 'View applications'
-            : 'View teachers'
-          : 'View module status'}
+        {section.available ? linkLabels[section.key] : 'View module status'}
         <span aria-hidden="true">→</span>
       </span>
     </Link>

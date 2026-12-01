@@ -2,30 +2,24 @@ import { randomBytes, createHash } from 'crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt, { JsonWebTokenError } from 'jsonwebtoken';
-import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { z } from 'zod';
-import { ApplicationStatus, UserRole, UserStatus } from '@exam-system/shared';
+import { ApplicationStatus, AuditAction, AuditCategory, NotificationType, ProfilePhotoDto, UserRole, UserStatus } from '@exam-system/shared';
 import { env } from '../../config/env';
-import { conflict, unauthorized } from '../../middleware/errorHandler';
+import { conflict, unauthorized, unprocessable } from '../../middleware/errorHandler';
+import {
+  authIpLimiter,
+  authAccountLimiter,
+  registrationLimiter,
+} from '../../middleware/rateLimiter';
+import { recordAuditEvent } from '../audit/audit.service';
+import { sendCriticalBulkNotifications } from '../notifications/notifications.service';
 import { authenticateToken } from './auth.middleware';
 import { AuthSession } from './session.model';
-import { User } from './user.model';
+import { User, type UserProfilePhoto } from './user.model';
+import { updateUserProfilePhoto, removeUserProfilePhoto } from '../users/profilePhoto.service';
 
 const router = Router();
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: env.NODE_ENV === 'test' ? 100 : 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many sign-in attempts' } },
-});
-const registrationLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: env.NODE_ENV === 'test' ? 100 : 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many registration attempts' } },
-});
 const passwordSchema = z
   .string()
   .min(12, 'Password must be at least 12 characters')
@@ -39,6 +33,18 @@ const registrationSchema = z.object({
   email: z.string().email().max(254).transform((value) => value.toLowerCase()),
   password: passwordSchema,
 }).strict();
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required').max(72),
+    newPassword: passwordSchema,
+  })
+  .strict();
+const uploadProfilePhotoSchema = z
+  .object({
+    dataUri: z.string().min(1, 'Profile photo data is required'),
+    filename: z.string().trim().max(255).optional(),
+  })
+  .strict();
 
 interface PublicUser {
   id: string;
@@ -46,6 +52,7 @@ interface PublicUser {
   email: string;
   role: UserRole;
   studentFid?: string | undefined;
+  profilePhoto?: ProfilePhotoDto | undefined;
 }
 
 function publicUser(user: {
@@ -54,6 +61,7 @@ function publicUser(user: {
   email: string;
   role: UserRole;
   studentFid?: string | undefined;
+  profilePhoto?: UserProfilePhoto | undefined;
 }): PublicUser {
   return {
     id: user.id,
@@ -61,6 +69,22 @@ function publicUser(user: {
     email: user.email,
     role: user.role,
     ...(user.studentFid ? { studentFid: user.studentFid } : {}),
+    ...(user.profilePhoto
+      ? {
+          profilePhoto: {
+            url: user.profilePhoto.url,
+            publicId: user.profilePhoto.publicId,
+            format: user.profilePhoto.format,
+            sizeBytes: user.profilePhoto.sizeBytes,
+            width: user.profilePhoto.width,
+            height: user.profilePhoto.height,
+            uploadedAt:
+              typeof user.profilePhoto.uploadedAt === 'string'
+                ? user.profilePhoto.uploadedAt
+                : user.profilePhoto.uploadedAt.toISOString(),
+          },
+        }
+      : {}),
   };
 }
 
@@ -136,6 +160,7 @@ async function createSession(user: {
     expiresAt,
   });
   return {
+    sessionId: session.id,
     refreshToken,
     accessToken: issueAccessToken(user, session.id),
   };
@@ -161,33 +186,101 @@ router.post('/register', registrationLimiter, asyncRoute(async (req, res) => {
   const input = registrationSchema.parse(req.body);
   assertUniversityEmail(input.email);
   const passwordHash = await bcrypt.hash(input.password, 12);
+  const session = await mongoose.startSession();
   try {
-    const user = await User.create({
-      name: input.name,
-      email: input.email,
-      passwordHash,
-      role: UserRole.STUDENT,
-      status: UserStatus.ACTIVE,
-      applicationStatus: ApplicationStatus.PENDING,
+    let createdUser: { id: string; applicationStatus: ApplicationStatus } | undefined;
+    await session.withTransaction(async () => {
+      const [user] = await User.create(
+        [
+          {
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            role: UserRole.STUDENT,
+            status: UserStatus.ACTIVE,
+            applicationStatus: ApplicationStatus.PENDING,
+          },
+        ],
+        { session },
+      );
+      if (!user) {
+        throw new Error('User creation returned empty document');
+      }
+      createdUser = { id: user.id, applicationStatus: user.applicationStatus ?? ApplicationStatus.PENDING };
+
+      await recordAuditEvent({
+        action: AuditAction.STUDENT_REGISTER,
+        category: AuditCategory.AUTH,
+        actor: { type: 'ANONYMOUS', role: 'guest' },
+        target: { type: 'User', id: user.id },
+        details: { userId: user.id },
+        session,
+        critical: true,
+      });
+
+      const activeAdmins = await User.find({
+        role: UserRole.ADMIN,
+        status: UserStatus.ACTIVE,
+      })
+        .select('_id')
+        .session(session);
+
+      if (activeAdmins.length > 0) {
+        await sendCriticalBulkNotifications(
+          activeAdmins.map((admin) => ({
+            recipientId: admin._id,
+            type: NotificationType.ADMIN_NEW_APPLICATION,
+            title: 'New Student Application',
+            message: `A new student application has been submitted by ${input.name} and is awaiting review.`,
+            link: '/admin/students',
+            idempotencyKey: `ADMIN_NEW_APPLICATION:${user.id}`,
+          })),
+          session,
+        );
+      }
     });
+
     res.status(201).json({
       success: true,
-      data: { id: user.id, applicationStatus: user.applicationStatus },
+      data: createdUser,
       message: 'Application submitted for administrator approval',
     });
   } catch (error) {
+    void recordAuditEvent({
+      action: AuditAction.STUDENT_REGISTER_FAILED,
+      category: AuditCategory.AUTH,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: {
+        reason:
+          error instanceof Error &&
+          error.name === 'MongoServerError' &&
+          'code' in error &&
+          (error as { code?: number }).code === 11000
+            ? 'EMAIL_ALREADY_EXISTS'
+            : 'REGISTRATION_FAILED',
+      },
+    }).catch(() => {});
+
     if (error instanceof Error && error.name === 'MongoServerError' && 'code' in error && error.code === 11000) {
       throw conflict('An account already exists for this email address');
     }
     throw error;
+  } finally {
+    await session.endSession();
   }
 }));
 
-router.post('/login', loginLimiter, asyncRoute(async (req, res) => {
+router.post('/login', authIpLimiter, authAccountLimiter, asyncRoute(async (req, res) => {
   const input = credentialsSchema.parse(req.body);
 
   const user = await User.findOne({ email: input.email }).select('+passwordHash');
   if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    void recordAuditEvent({
+      action: AuditAction.LOGIN_FAILURE,
+      category: AuditCategory.AUTH,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { reason: 'INVALID_CREDENTIALS' },
+    }).catch(() => {});
     throw unauthorized('Email or password is incorrect');
   }
   const emailDomain = input.email.slice(input.email.lastIndexOf('@') + 1);
@@ -195,12 +288,24 @@ router.post('/login', loginLimiter, asyncRoute(async (req, res) => {
     user.role === UserRole.ADMIN &&
     input.email === env.INITIAL_ADMIN_EMAIL_EXCEPTION;
   if (emailDomain !== env.UNIVERSITY_EMAIL_DOMAIN.toLowerCase() && !isApprovedAdminEmailException) {
+    void recordAuditEvent({
+      action: AuditAction.LOGIN_FAILURE,
+      category: AuditCategory.AUTH,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { reason: 'INVALID_EMAIL_DOMAIN' },
+    }).catch(() => {});
     throw unauthorized('Email or password is incorrect');
   }
   if (
     user.status !== UserStatus.ACTIVE ||
     (user.role === UserRole.STUDENT && user.applicationStatus !== ApplicationStatus.APPROVED)
   ) {
+    void recordAuditEvent({
+      action: AuditAction.LOGIN_FAILURE,
+      category: AuditCategory.AUTH,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { reason: 'ACCOUNT_NOT_PERMITTED' },
+    }).catch(() => {});
     throw unauthorized('This account is not permitted to sign in');
   }
 
@@ -209,6 +314,19 @@ router.post('/login', loginLimiter, asyncRoute(async (req, res) => {
     role: user.role,
     tokenVersion: user.tokenVersion,
   });
+
+  void recordAuditEvent({
+    action: AuditAction.LOGIN_SUCCESS,
+    category: AuditCategory.AUTH,
+    actor: { type: 'AUTHENTICATED', id: user.id, role: user.role },
+    target: { type: 'User', id: user.id },
+    details: {
+      userId: user.id,
+      role: user.role,
+      sessionTokenId: session.sessionId,
+    },
+  }).catch(() => {});
+
   res.cookie('refreshToken', session.refreshToken, refreshCookieOptions());
   res.json({
     success: true,
@@ -220,6 +338,7 @@ router.post('/login', loginLimiter, asyncRoute(async (req, res) => {
         email: user.email,
         role: user.role,
         studentFid: user.studentFid,
+        profilePhoto: user.profilePhoto,
       }),
     },
   });
@@ -264,6 +383,14 @@ router.post('/refresh', asyncRoute(async (req, res) => {
     throw unauthorized('Refresh session has already been used');
   }
 
+  void recordAuditEvent({
+    action: AuditAction.TOKEN_REFRESH,
+    category: AuditCategory.AUTH,
+    actor: { type: 'AUTHENTICATED', id: user.id, role: user.role },
+    target: { type: 'User', id: user.id },
+    details: { userId: user.id },
+  }).catch(() => {});
+
   res.cookie('refreshToken', nextRefreshToken, refreshCookieOptions());
   res.json({
     success: true,
@@ -279,18 +406,23 @@ router.post('/refresh', asyncRoute(async (req, res) => {
         email: user.email,
         role: user.role,
         studentFid: user.studentFid,
+        profilePhoto: user.profilePhoto,
       }),
     },
   });
 }));
 
 router.post('/logout', asyncRoute(async (req, res) => {
+  let loggedOutUserId: string | undefined;
   const refreshToken = req.cookies.refreshToken;
   if (typeof refreshToken === 'string') {
-    await AuthSession.updateOne(
+    const session = await AuthSession.findOneAndUpdate(
       { refreshTokenHash: hashToken(refreshToken), revokedAt: { $exists: false } },
       { $set: { revokedAt: new Date() } },
     );
+    if (session) {
+      loggedOutUserId = session.userId.toString();
+    }
   }
   const authorization = req.header('authorization');
   if (authorization?.startsWith('Bearer ')) {
@@ -301,6 +433,7 @@ router.post('/logout', asyncRoute(async (req, res) => {
         typeof payload.sid === 'string' &&
         typeof payload.sub === 'string'
       ) {
+        loggedOutUserId = payload.sub;
         await AuthSession.updateOne(
           { _id: payload.sid, userId: payload.sub, revokedAt: { $exists: false } },
           { $set: { revokedAt: new Date() } },
@@ -309,6 +442,15 @@ router.post('/logout', asyncRoute(async (req, res) => {
     } catch (error) {
       if (!(error instanceof JsonWebTokenError)) throw error;
     }
+  }
+  if (loggedOutUserId) {
+    void recordAuditEvent({
+      action: AuditAction.LOGOUT,
+      category: AuditCategory.AUTH,
+      actor: { type: 'AUTHENTICATED', id: loggedOutUserId, role: 'user' },
+      target: { type: 'User', id: loggedOutUserId },
+      details: { userId: loggedOutUserId },
+    }).catch(() => {});
   }
   clearRefreshCookie(res);
   res.json({ success: true, data: { loggedOut: true } });
@@ -326,8 +468,152 @@ router.get('/me', authenticateToken, asyncRoute(async (req, res) => {
         email: user.email,
         role: user.role,
         studentFid: user.studentFid,
+        profilePhoto: user.profilePhoto,
       }),
     },
+  });
+}));
+
+router.patch('/change-password', authenticateToken, asyncRoute(async (req, res) => {
+  if (!req.user || !mongoose.isValidObjectId(req.user.id)) {
+    throw unauthorized('Authentication required');
+  }
+
+  const input = changePasswordSchema.parse(req.body);
+
+  const user = await User.findById(req.user.id).select('+passwordHash');
+  if (!user || user.status !== UserStatus.ACTIVE) {
+    throw unauthorized('User account not found or inactive');
+  }
+
+  const isCurrentValid = await bcrypt.compare(input.currentPassword, user.passwordHash);
+  if (!isCurrentValid) {
+    throw unauthorized('Current password is incorrect');
+  }
+
+  if (input.currentPassword === input.newPassword) {
+    throw unprocessable('New password must be different from current password');
+  }
+
+  const passwordHash = await bcrypt.hash(input.newPassword, 12);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: { passwordHash },
+          $inc: { tokenVersion: 1 },
+        },
+        { session },
+      );
+
+      await AuthSession.updateMany(
+        { userId: user._id, revokedAt: { $exists: false } },
+        { $set: { revokedAt: new Date() } },
+        { session },
+      );
+
+      await recordAuditEvent({
+        action: AuditAction.PASSWORD_CHANGED,
+        category: AuditCategory.AUTH,
+        actor: {
+          type: 'AUTHENTICATED',
+          id: user.id,
+          role: user.role,
+        },
+        target: {
+          type: 'User',
+          id: user.id,
+        },
+        details: {
+          userId: user.id,
+          role: user.role,
+        },
+        session,
+        critical: true,
+      });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  clearRefreshCookie(res);
+
+  res.json({
+    success: true,
+    data: {
+      message: 'Password changed successfully. Please sign in with your new password.',
+    },
+  });
+}));
+
+router.post('/profile-photo', authenticateToken, asyncRoute(async (req, res) => {
+  if (!req.user || !mongoose.isValidObjectId(req.user.id)) {
+    throw unauthorized('Authentication required');
+  }
+
+  const input = uploadProfilePhotoSchema.parse(req.body);
+  const profilePhoto = await updateUserProfilePhoto(req.user.id, input);
+
+  void recordAuditEvent({
+    action: AuditAction.PROFILE_PHOTO_UPDATED,
+    category: AuditCategory.USER,
+    actor: {
+      type: 'AUTHENTICATED',
+      id: req.user.id,
+      role: req.user.role,
+    },
+    target: {
+      type: 'User',
+      id: req.user.id,
+    },
+    details: {
+      userId: req.user.id,
+      publicId: profilePhoto.publicId,
+      format: profilePhoto.format,
+      sizeBytes: profilePhoto.sizeBytes,
+    },
+  }).catch(() => {});
+
+  res.json({
+    success: true,
+    data: { profilePhoto },
+    message: 'Profile photo updated successfully',
+  });
+}));
+
+router.delete('/profile-photo', authenticateToken, asyncRoute(async (req, res) => {
+  if (!req.user || !mongoose.isValidObjectId(req.user.id)) {
+    throw unauthorized('Authentication required');
+  }
+
+  const removed = await removeUserProfilePhoto(req.user.id);
+
+  if (removed) {
+    void recordAuditEvent({
+      action: AuditAction.PROFILE_PHOTO_REMOVED,
+      category: AuditCategory.USER,
+      actor: {
+        type: 'AUTHENTICATED',
+        id: req.user.id,
+        role: req.user.role,
+      },
+      target: {
+        type: 'User',
+        id: req.user.id,
+      },
+      details: {
+        userId: req.user.id,
+      },
+    }).catch(() => {});
+  }
+
+  res.json({
+    success: true,
+    data: { removed },
+    message: removed ? 'Profile photo removed successfully' : 'No profile photo found to remove',
   });
 }));
 

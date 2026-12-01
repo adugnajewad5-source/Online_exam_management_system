@@ -3,9 +3,15 @@
  * The server fails fast on startup if any required variable is missing or invalid.
  * Import `env` from here instead of accessing process.env directly.
  */
+import fs from 'fs';
+import path from 'path';
 import { z } from 'zod';
 import dotenv from 'dotenv';
-dotenv.config();
+
+const envPath = path.resolve(__dirname, '../../.env');
+if (fs.existsSync(envPath)) {
+  dotenv.config({ path: envPath });
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

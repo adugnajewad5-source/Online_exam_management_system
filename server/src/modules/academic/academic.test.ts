@@ -194,6 +194,64 @@ describe('Academic Foundations & Teacher API', () => {
     expect(lockedLogin.status).toBe(401);
   });
 
+  test('teacher directory returns minimal profilePhoto url when present, omits when absent, and enforces admin RBAC', async () => {
+    await createAdminUser('admin@university.edu');
+    const adminToken = await getAccessToken('admin@university.edu');
+    const photoTeacher = await createTeacherUser('photo.teacher@university.edu');
+    const plainTeacher = await createTeacherUser('plain.teacher@university.edu');
+    const student = await createStudentUser('student.rbac@university.edu');
+
+    await User.findByIdAndUpdate(photoTeacher._id, {
+      $set: {
+        profilePhoto: {
+          url: 'https://res.cloudinary.com/demo/image/upload/v1/exam-system/profile-photos/teacher/avatar.webp',
+          publicId: 'exam-system/profile-photos/teacher/secret-public-id',
+          format: 'webp',
+          sizeBytes: 34567,
+          width: 512,
+          height: 512,
+          uploadedAt: new Date('2026-12-01T10:00:00.000Z'),
+        },
+      },
+    });
+
+    // Unauthenticated & non-admin requests remain rejected
+    const unauthRes = await request(app).get('/api/users/teachers');
+    expect(unauthRes.status).toBe(401);
+
+    const teacherToken = await getAccessToken(photoTeacher.email);
+    const teacherRes = await request(app)
+      .get('/api/users/teachers')
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(teacherRes.status).toBe(403);
+
+    const studentToken = await getAccessToken(student.email);
+    const studentRes = await request(app)
+      .get('/api/users/teachers')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentRes.status).toBe(403);
+
+    // Admin sees only url for photoTeacher and omits profilePhoto for plainTeacher
+    const adminRes = await request(app)
+      .get('/api/users/teachers')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminRes.status).toBe(200);
+
+    const items = adminRes.body.data.items as Array<Record<string, unknown>>;
+    const withPhoto = items.find((item) => item.id === photoTeacher.id);
+    const withoutPhoto = items.find((item) => item.id === plainTeacher.id);
+
+    expect(withPhoto).toBeDefined();
+    expect(withPhoto?.profilePhoto).toEqual({
+      url: 'https://res.cloudinary.com/demo/image/upload/v1/exam-system/profile-photos/teacher/avatar.webp',
+    });
+    expect(Object.keys((withPhoto?.profilePhoto as Record<string, unknown>) ?? {})).toEqual(['url']);
+    expect(JSON.stringify(adminRes.body)).not.toContain('secret-public-id');
+
+    expect(withoutPhoto).toBeDefined();
+    expect(withoutPhoto).not.toHaveProperty('profilePhoto');
+  });
+
   test('manages academic terms, prevents duplicate codes, and enforces single current term', async () => {
     await createAdminUser('admin@university.edu');
     const adminToken = await getAccessToken('admin@university.edu');
@@ -447,5 +505,305 @@ describe('Academic Foundations & Teacher API', () => {
       .delete(`/api/academic/terms/${term.id}`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(deleteTermSuccess.status).toBe(200);
+  });
+
+  it('securely retrieves authenticated teacher assigned classes with populated details', async () => {
+    const teacherA = await createTeacherUser('teachera@university.edu');
+    const teacherB = await createTeacherUser('teacherb@university.edu');
+    await createStudentUser('student1@university.edu');
+
+    const teacherAToken = await getAccessToken('teachera@university.edu');
+    const teacherBToken = await getAccessToken('teacherb@university.edu');
+    const studentToken = await getAccessToken('student1@university.edu');
+
+    const course1 = await Course.create({
+      code: 'CS101',
+      title: 'Intro to CS',
+      department: 'Computer Science',
+      creditHours: 3,
+      status: AcademicStatus.ACTIVE,
+    });
+    const course2 = await Course.create({
+      code: 'CS201',
+      title: 'Data Structures',
+      department: 'Computer Science',
+      creditHours: 4,
+      status: AcademicStatus.ACTIVE,
+    });
+    const term = await AcademicTerm.create({
+      code: '2026-FALL',
+      name: 'Fall 2026',
+      startDate: new Date('2026-09-01'),
+      endDate: new Date('2027-01-15'),
+      isCurrent: true,
+      status: AcademicStatus.ACTIVE,
+    });
+
+    // Assign CS101 to Teacher A
+    await ClassModel.create({
+      courseId: course1._id,
+      termId: term._id,
+      sectionCode: 'A',
+      teacherId: teacherA._id,
+      capacity: 45,
+      status: AcademicStatus.ACTIVE,
+    });
+
+    // Assign CS201 to Teacher B
+    await ClassModel.create({
+      courseId: course2._id,
+      termId: term._id,
+      sectionCode: 'B',
+      teacherId: teacherB._id,
+      capacity: 40,
+      status: AcademicStatus.ACTIVE,
+    });
+
+    // 1. Teacher A calls /my-classes: receives only CS101 Section A
+    const resA = await request(app)
+      .get('/api/academic/my-classes')
+      .set('Authorization', `Bearer ${teacherAToken}`);
+
+    expect(resA.status).toBe(200);
+    expect(resA.body.success).toBe(true);
+    expect(resA.body.data.items).toHaveLength(1);
+    expect(resA.body.data.items[0]).toMatchObject({
+      sectionCode: 'A',
+      capacity: 45,
+      status: 'active',
+      course: {
+        code: 'CS101',
+        title: 'Intro to CS',
+        department: 'Computer Science',
+        creditHours: 3,
+      },
+      term: {
+        code: '2026-FALL',
+        name: 'Fall 2026',
+        isCurrent: true,
+      },
+    });
+
+    // 2. Teacher B calls /my-classes: receives only CS201 Section B
+    const resB = await request(app)
+      .get('/api/academic/my-classes')
+      .set('Authorization', `Bearer ${teacherBToken}`);
+
+    expect(resB.status).toBe(200);
+    expect(resB.body.success).toBe(true);
+    expect(resB.body.data.items).toHaveLength(1);
+    expect(resB.body.data.items[0].course.code).toBe('CS201');
+
+    // 3. Client parameter spoofing attempt (?teacherId=...) is ignored
+    const resSpoof = await request(app)
+      .get(`/api/academic/my-classes?teacherId=${teacherB._id.toString()}`)
+      .set('Authorization', `Bearer ${teacherAToken}`);
+
+    expect(resSpoof.status).toBe(200);
+    expect(resSpoof.body.data.items).toHaveLength(1);
+    expect(resSpoof.body.data.items[0].course.code).toBe('CS101'); // Still Teacher A's class only!
+
+    // 4. Student token is rejected with 403 Forbidden
+    const resStudent = await request(app)
+      .get('/api/academic/my-classes')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(resStudent.status).toBe(403);
+
+    // 5. Unauthenticated request is rejected with 401 Unauthorized
+    const resUnauth = await request(app).get('/api/academic/my-classes');
+    expect(resUnauth.status).toBe(401);
+
+    // 6. Teacher attempting to access admin endpoints is rejected with 403 Forbidden
+    const resAdminClasses = await request(app)
+      .get('/api/academic/classes')
+      .set('Authorization', `Bearer ${teacherAToken}`);
+    expect(resAdminClasses.status).toBe(403);
+
+    const resAdminCourses = await request(app)
+      .post('/api/academic/courses')
+      .set('Authorization', `Bearer ${teacherAToken}`)
+      .send({ code: 'CS999', title: 'Hacked', department: 'CS', creditHours: 3 });
+    expect(resAdminCourses.status).toBe(403);
+  });
+
+  describe('Stage 3C.2: Admin Class Sections Management', () => {
+    it('manages class sections with strict validation, duplicate prevention, and unbounded positive capacity', async () => {
+      await createAdminUser('admin3c2@university.edu');
+      const teacher1 = await createTeacherUser('teacher1_3c2@university.edu');
+      const teacher2 = await createTeacherUser('teacher2_3c2@university.edu');
+      const adminToken = await getAccessToken('admin3c2@university.edu');
+      const teacher1Token = await getAccessToken('teacher1_3c2@university.edu');
+
+      const course = await Course.create({
+        code: 'SE301',
+        title: 'Software Engineering',
+        department: 'Software Engineering',
+        creditHours: 3,
+        status: AcademicStatus.ACTIVE,
+      });
+
+      const archivedCourse = await Course.create({
+        code: 'OLD101',
+        title: 'Legacy Computing',
+        department: 'CS',
+        creditHours: 3,
+        status: AcademicStatus.ARCHIVED,
+      });
+
+      const term = await AcademicTerm.create({
+        code: '2026-TERM-3C2',
+        name: 'Spring 2026',
+        startDate: new Date('2026-02-01'),
+        endDate: new Date('2026-06-30'),
+        isCurrent: true,
+        status: AcademicStatus.ACTIVE,
+      });
+
+      const archivedTerm = await AcademicTerm.create({
+        code: '2025-ARCHIVED',
+        name: 'Past Term',
+        startDate: new Date('2025-01-01'),
+        endDate: new Date('2025-06-30'),
+        isCurrent: false,
+        status: AcademicStatus.ARCHIVED,
+      });
+
+      // 1. Rejects creation with archived course
+      const resArchivedCourse = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          courseId: archivedCourse.id,
+          termId: term.id,
+          sectionCode: 'SEC-1',
+          teacherId: teacher1.id,
+          capacity: 40,
+        });
+      expect(resArchivedCourse.status).toBe(422);
+
+      // 2. Rejects creation with archived term
+      const resArchivedTerm = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          courseId: course.id,
+          termId: archivedTerm.id,
+          sectionCode: 'SEC-1',
+          teacherId: teacher1.id,
+          capacity: 40,
+        });
+      expect(resArchivedTerm.status).toBe(422);
+
+      // 3. Rejects invalid capacity (<= 0 or non-integer)
+      const resInvalidCap = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          courseId: course.id,
+          termId: term.id,
+          sectionCode: 'SEC-1',
+          teacherId: teacher1.id,
+          capacity: 0,
+        });
+      expect(resInvalidCap.status).toBe(422);
+
+      // 4. Creates section with unbounded positive capacity (> 500, e.g. 600)
+      const resCreate = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          courseId: course.id,
+          termId: term.id,
+          sectionCode: 'sec-a', // lower-case, server should uppercase
+          teacherId: teacher1.id,
+          capacity: 600,
+        });
+      expect(resCreate.status).toBe(201);
+      expect(resCreate.body.success).toBe(true);
+      expect(resCreate.body.data.sectionCode).toBe('SEC-A');
+      expect(resCreate.body.data.capacity).toBe(600);
+      const classId = resCreate.body.data.id;
+
+      // 5. Rejects duplicate sectionCode for same course and term with HTTP 409
+      const resDuplicate = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          courseId: course.id,
+          termId: term.id,
+          sectionCode: 'SEC-A',
+          teacherId: teacher2.id,
+          capacity: 50,
+        });
+      expect(resDuplicate.status).toBe(409);
+
+      // 6. Admin can list classes with populated course, term, and teacher
+      const resList = await request(app)
+        .get(`/api/academic/classes?termId=${term.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(resList.status).toBe(200);
+      expect(resList.body.data.items).toHaveLength(1);
+      const listed = resList.body.data.items[0];
+      expect(listed.sectionCode).toBe('SEC-A');
+      expect(listed.capacity).toBe(600);
+      expect(listed.course.code).toBe('SE301');
+      expect(listed.course.department).toBe('Software Engineering');
+      expect(listed.term.name).toBe('Spring 2026');
+      expect(listed.teacher.name).toBe(teacher1.name);
+
+      // 7. Admin updates class (PUT): reassigns to teacher2, updates sectionCode, capacity
+      const resUpdate = await request(app)
+        .put(`/api/academic/classes/${classId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          teacherId: teacher2.id,
+          sectionCode: 'SEC-B',
+          capacity: 750,
+        });
+      expect(resUpdate.status).toBe(200);
+      expect(resUpdate.body.data.sectionCode).toBe('SEC-B');
+      expect(resUpdate.body.data.capacity).toBe(750);
+      expect(resUpdate.body.data.teacherId).toBe(teacher2.id);
+
+      // 8. Rejects duplicate sectionCode on update if clashes with another section
+      await ClassModel.create({
+        courseId: course._id,
+        termId: term._id,
+        sectionCode: 'SEC-C',
+        teacherId: teacher1._id,
+        capacity: 35,
+        status: AcademicStatus.ACTIVE,
+      });
+
+      const resUpdateDuplicate = await request(app)
+        .put(`/api/academic/classes/${classId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          sectionCode: 'SEC-C',
+        });
+      expect(resUpdateDuplicate.status).toBe(409);
+
+      // 9. Teacher 1 no longer has the updated class; Teacher 2 now sees it in /my-classes
+      const resTeacher1 = await request(app)
+        .get('/api/academic/my-classes')
+        .set('Authorization', `Bearer ${teacher1Token}`);
+      expect(resTeacher1.status).toBe(200);
+      // Teacher 1 only sees SEC-C, not SEC-B
+      expect(resTeacher1.body.data.items).toHaveLength(1);
+      expect(resTeacher1.body.data.items[0].sectionCode).toBe('SEC-C');
+
+      // 10. Teacher is forbidden from calling admin class endpoints
+      const resForbiddenPost = await request(app)
+        .post('/api/academic/classes')
+        .set('Authorization', `Bearer ${teacher1Token}`)
+        .send({
+          courseId: course.id,
+          termId: term.id,
+          sectionCode: 'HACK',
+          teacherId: teacher1.id,
+          capacity: 30,
+        });
+      expect(resForbiddenPost.status).toBe(403);
+    });
   });
 });

@@ -7,20 +7,37 @@
  * Call `clearAuth` on logout or session expiry.
  */
 import { create } from 'zustand';
-import { UserRole, JwtPayload } from '@exam-system/shared';
+import { UserRole, JwtPayload, ProfilePhotoDto } from '@exam-system/shared';
 import { setAccessToken } from '../lib/axios';
+import { queryClient } from '../lib/queryClient';
 
-interface AuthUser {
+export interface AuthUser {
   id: string;
   role: UserRole;
   tokenVersion: number;
+  name?: string;
+  email?: string;
+  studentFid?: string;
+  profilePhoto?: ProfilePhotoDto;
+}
+
+interface AuthUserProfileInput {
+  name?: string;
+  email?: string;
+  studentFid?: string;
+  role?: UserRole;
+  profilePhoto?: ProfilePhotoDto;
 }
 
 interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
   isAuthenticated: boolean;
-  setAuth: (token: string) => boolean;
+  setAuth: (token: string, userProfile?: AuthUserProfileInput) => boolean;
+  updateProfilePhoto: (
+    profilePhoto: ProfilePhotoDto | undefined,
+    expectedUserId?: string,
+  ) => boolean;
   clearAuth: () => void;
 }
 
@@ -42,7 +59,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   isAuthenticated: false,
 
-  setAuth: (token: string) => {
+  setAuth: (token: string, userProfile?: AuthUserProfileInput) => {
     const payload = decodePayload(token);
     if (
       !payload ||
@@ -52,6 +69,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     ) return false;
 
     setAccessToken(token); // update Axios interceptor
+    queryClient.clear(); // Purge all cached queries from any previous account
 
     set({
       accessToken: token,
@@ -60,18 +78,43 @@ export const useAuthStore = create<AuthState>((set) => ({
         id: payload.sub,
         role: payload.role as UserRole,
         tokenVersion: payload.tokenVersion,
+        name: userProfile?.name,
+        email: userProfile?.email,
+        studentFid: userProfile?.studentFid,
+        profilePhoto: userProfile?.profilePhoto,
       },
     });
     return true;
   },
 
+  updateProfilePhoto: (profilePhoto: ProfilePhotoDto | undefined, expectedUserId?: string) => {
+    let applied = false;
+    set((state) => {
+      if (!state.user) return state;
+      if (expectedUserId !== undefined && state.user.id !== expectedUserId) {
+        return state;
+      }
+      applied = true;
+      return {
+        user: {
+          ...state.user,
+          profilePhoto,
+        },
+      };
+    });
+    return applied;
+  },
+
   clearAuth: () => {
     setAccessToken(null); // clear Axios interceptor
+    queryClient.clear(); // Purge all cached queries immediately
     set({ user: null, accessToken: null, isAuthenticated: false });
   },
 }));
 
 // Listen for the event dispatched by the Axios interceptor on refresh failure
-window.addEventListener('auth:logout', () => {
-  useAuthStore.getState().clearAuth();
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:logout', () => {
+    useAuthStore.getState().clearAuth();
+  });
+}

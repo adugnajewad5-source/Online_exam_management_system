@@ -37,6 +37,16 @@ export const conflict = (msg: string) =>
 export const unprocessable = (msg: string, details?: unknown) =>
   new AppError(422, 'UNPROCESSABLE', msg, details);
 
+function isPayloadTooLargeError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const candidate = err as { type?: unknown; status?: unknown; statusCode?: unknown };
+  return (
+    candidate.type === 'entity.too.large' ||
+    candidate.status === 413 ||
+    candidate.statusCode === 413
+  );
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(
   err: unknown,
@@ -44,6 +54,19 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
+  // Oversized request payloads rejected by Express body-parser
+  if (isPayloadTooLargeError(err)) {
+    const body: ApiError = {
+      success: false,
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request payload exceeds the maximum allowed size limit.',
+      },
+    };
+    res.status(413).json(body);
+    return;
+  }
+
   // Zod validation errors
   if (err instanceof ZodError) {
     const body: ApiError = {

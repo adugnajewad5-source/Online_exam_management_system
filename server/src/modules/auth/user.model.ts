@@ -1,6 +1,16 @@
 import mongoose, { Schema } from 'mongoose';
 import { ApplicationStatus, UserRole, UserStatus } from '@exam-system/shared';
 
+export interface UserProfilePhoto {
+  url: string;
+  publicId: string;
+  format?: string | undefined;
+  sizeBytes?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+  uploadedAt: Date;
+}
+
 export interface UserDocument extends mongoose.Document {
   name: string;
   email: string;
@@ -9,6 +19,8 @@ export interface UserDocument extends mongoose.Document {
   status: UserStatus;
   applicationStatus?: ApplicationStatus;
   studentFid?: string;
+  profilePhoto?: UserProfilePhoto | undefined;
+  profilePhotoVersion: number;
   tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +40,20 @@ const userSchema = new Schema<UserDocument>(
     },
     applicationStatus: { type: String, enum: Object.values(ApplicationStatus) },
     studentFid: { type: String },
+    profilePhoto: {
+      type: {
+        url: { type: String, required: true },
+        publicId: { type: String, required: true },
+        format: { type: String },
+        sizeBytes: { type: Number },
+        width: { type: Number },
+        height: { type: Number },
+        uploadedAt: { type: Date, required: true, default: Date.now },
+      },
+      required: false,
+      _id: false,
+    },
+    profilePhotoVersion: { type: Number, required: true, default: 0 },
     tokenVersion: { type: Number, required: true, default: 0 },
   },
   { timestamps: true },
@@ -36,6 +62,11 @@ const userSchema = new Schema<UserDocument>(
 userSchema.index(
   { studentFid: 1 },
   { unique: true, sparse: true, name: 'unique_student_fid' },
+);
+
+userSchema.index(
+  { 'profilePhoto.publicId': 1 },
+  { sparse: true, name: 'profile_photo_public_id' },
 );
 
 export const User = mongoose.model<UserDocument>('User', userSchema);

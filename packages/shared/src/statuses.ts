@@ -83,6 +83,7 @@ export const SubmissionType = {
   MANUAL: 'manual',
   AUTO_TIMER: 'auto_timer',
   AUTO_DEADLINE: 'auto_deadline',
+  ADMIN_FORCE_SUBMIT: 'admin_force_submit',
 } as const;
 export type SubmissionType = (typeof SubmissionType)[keyof typeof SubmissionType];
 
@@ -94,15 +95,33 @@ export const PublicationMode = {
 export type PublicationMode = (typeof PublicationMode)[keyof typeof PublicationMode];
 
 export const NotificationType = {
-  ACCOUNT_APPROVED: 'ACCOUNT_APPROVED',
-  ACCOUNT_REJECTED: 'ACCOUNT_REJECTED',
-  FIRST_LOGIN: 'FIRST_LOGIN',
-  EXAM_ACTIVE: 'EXAM_ACTIVE',
-  GRADING_COMPLETE: 'GRADING_COMPLETE',
-  RESULT_PUBLISHED: 'RESULT_PUBLISHED',
-  RESULT_RETRACTED: 'RESULT_RETRACTED',
-  PASSWORD_RESET: 'PASSWORD_RESET',
-  CUSTOM: 'CUSTOM',
+  // Student notifications
+  STUDENT_APPLICATION_APPROVED: 'STUDENT_APPLICATION_APPROVED',
+  STUDENT_APPLICATION_REJECTED: 'STUDENT_APPLICATION_REJECTED',
+  STUDENT_ENROLLED: 'STUDENT_ENROLLED',
+  STUDENT_ENROLLMENT_DROPPED: 'STUDENT_ENROLLMENT_DROPPED',
+  EXAM_AVAILABLE: 'EXAM_AVAILABLE',
+  EXAM_SUBMISSION_CONFIRMED: 'EXAM_SUBMISSION_CONFIRMED',
+  EXAM_RESULTS_PUBLISHED: 'EXAM_RESULTS_PUBLISHED',
+
+  // Teacher notifications
+  FACULTY_STUDENT_ENROLLED: 'FACULTY_STUDENT_ENROLLED',
+  FACULTY_GRADING_DUE: 'FACULTY_GRADING_DUE',
+  FACULTY_RESULTS_PUBLISHED: 'FACULTY_RESULTS_PUBLISHED',
+
+  // Admin notifications
+  ADMIN_NEW_APPLICATION: 'ADMIN_NEW_APPLICATION',
+  ADMIN_GRADING_SUBMITTED: 'ADMIN_GRADING_SUBMITTED',
+
+  // System
+  SYSTEM_ANNOUNCEMENT: 'SYSTEM_ANNOUNCEMENT',
+
+  // Legacy aliases
+  ACCOUNT_APPROVED: 'STUDENT_APPLICATION_APPROVED',
+  ACCOUNT_REJECTED: 'STUDENT_APPLICATION_REJECTED',
+  EXAM_ACTIVE: 'EXAM_AVAILABLE',
+  GRADING_COMPLETE: 'FACULTY_GRADING_DUE',
+  RESULT_PUBLISHED: 'EXAM_RESULTS_PUBLISHED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 
@@ -111,3 +130,10 @@ export const AcademicStatus = {
   ARCHIVED: 'archived',
 } as const;
 export type AcademicStatus = (typeof AcademicStatus)[keyof typeof AcademicStatus];
+
+export const EnrollmentStatus = {
+  ENROLLED: 'enrolled',
+  WITHDRAWN: 'withdrawn',
+  COMPLETED: 'completed',
+} as const;
+export type EnrollmentStatus = (typeof EnrollmentStatus)[keyof typeof EnrollmentStatus];

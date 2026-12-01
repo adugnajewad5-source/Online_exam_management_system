@@ -21,12 +21,13 @@ export const adminSections = [
   },
   {
     key: 'courses',
-    label: 'Courses',
+    label: 'Academic management',
     shortLabel: 'Courses',
     path: '/admin/courses',
     icon: 'courses',
-    available: false,
-    description: 'Course setup and organization.',
+    available: true,
+    description: 'Course catalog, academic terms, and class sections.',
+    endpoint: '/academic/courses',
   },
   {
     key: 'exams',
@@ -34,29 +35,68 @@ export const adminSections = [
     shortLabel: 'Exams',
     path: '/admin/exams',
     icon: 'exams',
-    available: false,
-    description: 'Exam scheduling and administration.',
+    available: true,
+    description: 'Student results and publication.',
+    endpoint: '/exams/admin/oversight',
   },
   {
     key: 'grading',
-    label: 'Grading',
+    label: 'Grading approval',
     shortLabel: 'Grading',
     path: '/admin/grading',
     icon: 'grading',
-    available: false,
-    description: 'Grading progress and review.',
+    available: true,
+    description: 'Review completed gradings and approve publication of student results.',
+    endpoint: '/exams/admin/oversight?status=grading_complete',
   },
   {
     key: 'results',
-    label: 'Results',
+    label: 'Results approval',
     shortLabel: 'Results',
     path: '/admin/results',
     icon: 'results',
-    available: false,
-    description: 'Student results and publication.',
+    available: true,
+    description: 'Review completed gradings and approve publication of student results.',
+    endpoint: '/exams/admin/oversight?status=grading_complete',
   },
 ] as const;
 
-export type AdminSection = (typeof adminSections)[number];
+export const adminQuestionBankSection = {
+  key: 'question-bank',
+  label: 'Question bank',
+  shortLabel: 'Question Bank',
+  path: '/admin/question-bank',
+  icon: 'exams' as const,
+  available: true,
+  description: 'Institutional question bank oversight, course curation, and version audit.',
+  endpoint: '/question-bank',
+} as const;
+
+export const adminAuditSection = {
+  key: 'audit-logs',
+  label: 'Audit logs',
+  shortLabel: 'Audit Logs',
+  path: '/admin/audit-logs',
+  icon: 'results' as const,
+  available: true,
+  description: 'Centralized append-only audit trail and compliance verification.',
+  endpoint: '/audit',
+} as const;
+
+export const adminAllSections = [
+  ...adminSections,
+  adminQuestionBankSection,
+  adminAuditSection,
+] as const;
+
+export function getAdminSection(key?: string): AdminSection | undefined {
+  if (!key) return undefined;
+  return adminAllSections.find((item) => item.key === key);
+}
+
+export type AdminSection =
+  | (typeof adminSections)[number]
+  | typeof adminQuestionBankSection
+  | typeof adminAuditSection;
 export type AdminSectionKey = AdminSection['key'];
 export type AdminIconName = AdminSection['icon'];

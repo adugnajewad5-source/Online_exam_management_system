@@ -52,8 +52,13 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    const isAuthEndpoint = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/register']
-      .includes(originalRequest?.url ?? '');
+    const isAuthEndpoint = [
+      '/auth/login',
+      '/auth/refresh',
+      '/auth/logout',
+      '/auth/register',
+      '/auth/change-password',
+    ].includes(originalRequest?.url ?? '');
     if (error.response?.status === 401 && originalRequest && !isAuthEndpoint && !originalRequest._retry) {
       if (_isRefreshing) {
         // Queue the request until the refresh completes

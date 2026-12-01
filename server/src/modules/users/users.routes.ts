@@ -2,14 +2,20 @@ import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { ApplicationStatus, UserRole, UserStatus } from '@exam-system/shared';
+import { ApplicationStatus, AuditAction, AuditCategory, NotificationType, UserRole, UserStatus } from '@exam-system/shared';
 import { env } from '../../config/env';
-import { conflict, notFound } from '../../middleware/errorHandler';
+import { conflict, notFound, unprocessable } from '../../middleware/errorHandler';
 import { authenticateToken, requireRole } from '../auth/auth.middleware';
+import { recordAuditEvent } from '../audit/audit.service';
+import { sendCriticalNotification } from '../notifications/notifications.service';
 import { AuthSession } from '../auth/session.model';
 import { User, UserDocument } from '../auth/user.model';
 import { Class } from '../academic/class.model';
 import { FidSequence } from './fidSequence.model';
+import {
+  listDeadLetterCleanupJobs,
+  reprocessDeadLetterCleanupJob,
+} from './cloudinaryCleanup.service';
 
 const router = Router();
 const newAccountSchema = z.object({
@@ -26,6 +32,10 @@ const decisionSchema = z.object({
 const teacherStatusSchema = z.object({
   status: z.enum([UserStatus.ACTIVE, UserStatus.LOCKED, UserStatus.DEACTIVATED]),
 }).strict();
+const deadLetterQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
 
 function assertUniversityEmail(email: string): void {
   const domain = env.UNIVERSITY_EMAIL_DOMAIN.toLowerCase();
@@ -62,9 +72,44 @@ router.get('/students/pending', asyncRoute(async (_req, res) => {
   });
 }));
 
+router.get('/students/eligible', asyncRoute(async (req, res) => {
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const filter: Record<string, unknown> = {
+    role: UserRole.STUDENT,
+    status: UserStatus.ACTIVE,
+    applicationStatus: ApplicationStatus.APPROVED,
+    studentFid: { $exists: true, $ne: '' },
+  };
+  if (search) {
+    filter.$or = [
+      { name: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
+      { studentFid: { $regex: search, $options: 'i' } },
+    ];
+  }
+  const users = await User.find(filter)
+    .select('_id name email studentFid status createdAt')
+    .sort({ name: 1 })
+    .limit(100);
+
+  res.json({
+    success: true,
+    data: {
+      items: users.map((user) => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        studentFid: user.studentFid,
+        status: user.status,
+        createdAt: user.createdAt,
+      })),
+    },
+  });
+}));
+
 router.get('/teachers', asyncRoute(async (_req, res) => {
   const teachers = await User.find({ role: UserRole.TEACHER })
-    .select('_id name email status createdAt')
+    .select('_id name email status createdAt profilePhoto.url')
     .sort({ createdAt: -1 });
 
   const teacherIds = teachers.map((teacher) => teacher._id);
@@ -86,6 +131,9 @@ router.get('/teachers', asyncRoute(async (_req, res) => {
         status: teacher.status,
         createdAt: teacher.createdAt,
         assignedClassCount: countMap.get(teacher.id) ?? 0,
+        ...(teacher.profilePhoto?.url
+          ? { profilePhoto: { url: teacher.profilePhoto.url } }
+          : {}),
       })),
     },
   });
@@ -95,14 +143,42 @@ router.post('/teachers', asyncRoute(async (req, res) => {
   const input = newAccountSchema.parse(req.body);
   assertUniversityEmail(input.email);
   const passwordHash = await bcrypt.hash(input.password, 12);
+  const session = await User.startSession();
   try {
-    const user = await User.create({
-      name: input.name,
-      email: input.email,
-      passwordHash,
-      role: UserRole.TEACHER,
-      status: UserStatus.ACTIVE,
+    const user = await session.withTransaction(async (): Promise<UserDocument> => {
+      const [created] = await User.create(
+        [
+          {
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            role: UserRole.TEACHER,
+            status: UserStatus.ACTIVE,
+          },
+        ],
+        { session },
+      );
+      if (!created) {
+        throw new Error('Failed to create teacher account');
+      }
+
+      await recordAuditEvent({
+        action: AuditAction.TEACHER_ACCOUNT_CREATED,
+        category: AuditCategory.USER,
+        actor: {
+          type: 'AUTHENTICATED',
+          id: req.user!.id,
+          role: req.user!.role,
+        },
+        target: { type: 'User', id: created.id },
+        details: { teacherId: created.id },
+        session,
+        critical: true,
+      });
+
+      return created;
     });
+
     res.status(201).json({
       success: true,
       data: { id: user.id, name: user.name, email: user.email, role: user.role, status: user.status },
@@ -112,6 +188,8 @@ router.post('/teachers', asyncRoute(async (req, res) => {
       throw conflict('An account already exists for this email address');
     }
     throw error;
+  } finally {
+    await session.endSession();
   }
 }));
 
@@ -129,6 +207,7 @@ router.patch('/teachers/:id/status', asyncRoute(async (req, res) => {
       }).session(session);
       if (!teacher) throw notFound('Teacher account');
 
+      const previousStatus = teacher.status;
       teacher.status = status;
       if (status !== UserStatus.ACTIVE) {
         teacher.tokenVersion += 1;
@@ -139,6 +218,25 @@ router.patch('/teachers/:id/status', asyncRoute(async (req, res) => {
         );
       }
       await teacher.save({ session });
+
+      await recordAuditEvent({
+        action: AuditAction.TEACHER_STATUS_CHANGED,
+        category: AuditCategory.USER,
+        actor: {
+          type: 'AUTHENTICATED',
+          id: req.user!.id,
+          role: req.user!.role,
+        },
+        target: { type: 'User', id: teacher.id },
+        details: {
+          teacherId: teacher.id,
+          previousStatus,
+          newStatus: status,
+        },
+        session,
+        critical: true,
+      });
+
       return teacher;
     });
 
@@ -193,6 +291,66 @@ router.patch('/students/:id/decision', asyncRoute(async (req, res) => {
         { new: true, session },
       );
       if (!updatedUser) throw conflict('The application was already decided');
+
+      if (decision === ApplicationStatus.APPROVED) {
+        await recordAuditEvent({
+          action: AuditAction.STUDENT_APPLICATION_APPROVED,
+          category: AuditCategory.USER,
+          actor: {
+            type: 'AUTHENTICATED',
+            id: req.user!.id,
+            role: req.user!.role,
+          },
+          target: { type: 'User', id: student.id },
+          details: {
+            studentId: student.id,
+            decision: 'APPROVED',
+          },
+          session,
+          critical: true,
+        });
+
+        await sendCriticalNotification(
+          {
+            recipientId: student.id,
+            type: NotificationType.STUDENT_APPLICATION_APPROVED,
+            title: 'Application Approved',
+            message: 'Your student application has been approved. You may now log in and enroll in courses.',
+            link: '/student/dashboard',
+            idempotencyKey: `STUDENT_APPLICATION_APPROVED:${student.id}`,
+          },
+          session,
+        );
+      } else {
+        await recordAuditEvent({
+          action: AuditAction.STUDENT_APPLICATION_REJECTED,
+          category: AuditCategory.USER,
+          actor: {
+            type: 'AUTHENTICATED',
+            id: req.user!.id,
+            role: req.user!.role,
+          },
+          target: { type: 'User', id: student.id },
+          details: {
+            studentId: student.id,
+            decision: 'REJECTED',
+          },
+          session,
+          critical: true,
+        });
+
+        await sendCriticalNotification(
+          {
+            recipientId: student.id,
+            type: NotificationType.STUDENT_APPLICATION_REJECTED,
+            title: 'Application Not Approved',
+            message: 'Your student application was not approved. Please contact the admissions office for further information.',
+            idempotencyKey: `STUDENT_APPLICATION_REJECTED:${student.id}`,
+          },
+          session,
+        );
+      }
+
       return updatedUser;
     });
     if (!decidedUser) throw notFound('Student application');
@@ -207,6 +365,30 @@ router.patch('/students/:id/decision', asyncRoute(async (req, res) => {
   } finally {
     await session.endSession();
   }
+}));
+
+router.get('/profile-photo-cleanup/dead-letter', asyncRoute(async (req, res) => {
+  const query = deadLetterQuerySchema.parse(req.query);
+  if (query.page * query.limit > 10_000) {
+    throw unprocessable(
+      `Requested page and limit (${query.page} * ${query.limit}) exceeds the maximum query ceiling of 10,000 records.`,
+    );
+  }
+
+  const result = await listDeadLetterCleanupJobs(query);
+  res.json({
+    success: true,
+    data: result,
+  });
+}));
+
+router.post('/profile-photo-cleanup/dead-letter/:id/reprocess', asyncRoute(async (req, res) => {
+  const job = await reprocessDeadLetterCleanupJob(req.params.id ?? '');
+  res.json({
+    success: true,
+    data: { job },
+    message: 'Cleanup job transitioned to PENDING for immediate retry',
+  });
 }));
 
 export default router;

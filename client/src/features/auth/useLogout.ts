@@ -1,7 +1,25 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../lib/axios';
+import { queryClient } from '../../lib/queryClient';
 import { useAuthStore } from '../../store/authStore';
+
+export async function performLogout(
+  api = apiClient,
+  onClear = useAuthStore.getState().clearAuth,
+  queryCache = queryClient,
+  onNavigate?: (path: string, options?: { replace?: boolean }) => void,
+): Promise<void> {
+  try {
+    await api.post('/auth/logout');
+  } catch {
+    // Best-effort remote notification; local session clearance must always proceed
+  } finally {
+    onClear();
+    queryCache.clear();
+    onNavigate?.('/login', { replace: true });
+  }
+}
 
 export function useLogout() {
   const navigate = useNavigate();
@@ -13,9 +31,7 @@ export function useLogout() {
     setIsLoggingOut(true);
     setError('');
     try {
-      await apiClient.post('/auth/logout');
-      clearAuth();
-      navigate('/login', { replace: true });
+      await performLogout(apiClient, clearAuth, queryClient, navigate);
     } catch {
       setError('Could not securely sign out. Check your connection and try again.');
     } finally {

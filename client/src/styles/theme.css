@@ -1,0 +1,112 @@
+/* ==========================================================================
+   Ginir Polytechnic College — Online Exam Management System
+   Global Design Tokens & Base Foundation (Navy Blue · Crisp White · Teal)
+   ========================================================================== */
+
+:root {
+  /* Institutional Navy */
+  --color-navy-950: #0a1931;
+  --color-navy-900: #0f2447;
+  --color-navy-800: #132a52;
+  --color-navy-700: #1b3668;
+  --color-navy-100: #dbe4f3;
+  --color-navy-50: #eef3fa;
+
+  /* Surfaces, Canvas & Borders */
+  --color-canvas: #f6f8fb;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f8fafc;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Typography Colors */
+  --color-ink: #0f2447;
+  --color-ink-secondary: #334155;
+  --color-muted: #64748b;
+  --color-subtle: #94a3b8;
+
+  /* Teal Interactive & Accent Tokens */
+  --color-teal-700: #0f766e;
+  --color-teal-600: #0d9488;
+  --color-teal-500: #14b8a6;
+  --color-teal-100: #ccfbf1;
+  --color-teal-soft: #f0fdfa;
+  --color-teal-border: #99f6e4;
+
+  /* Semantic Statuses Only */
+  --color-success-bg: #ecfdf5;
+  --color-success-border: #a7f3d0;
+  --color-success-text: #065f46;
+
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-warning-text: #92400e;
+
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fecaca;
+  --color-danger-text: #991b1b;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing Rhythm (4px / 8px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii & Restrained Elevation */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --shadow-xs: 0 1px 2px rgba(15, 36, 71, 0.05);
+  --shadow-sm: 0 2px 8px rgba(15, 36, 71, 0.06), 0 1px 2px rgba(15, 36, 71, 0.04);
+  --shadow-md: 0 12px 28px rgba(15, 36, 71, 0.08), 0 2px 6px rgba(15, 36, 71, 0.04);
+  --shadow-lg: 0 24px 48px rgba(15, 36, 71, 0.12), 0 4px 12px rgba(15, 36, 71, 0.05);
+
+  /* Motion & Focus */
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --focus-ring: 0 0 0 3px rgba(13, 148, 136, 0.22);
+
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100%;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

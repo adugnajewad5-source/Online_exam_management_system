@@ -1,13 +1,15 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { AcademicStatus, UserRole, UserStatus } from '@exam-system/shared';
-import { conflict, notFound, unprocessable } from '../../middleware/errorHandler';
+import { AcademicStatus, AuditAction, AuditCategory, UserRole, UserStatus } from '@exam-system/shared';
+import { conflict, notFound, unauthorized, unprocessable } from '../../middleware/errorHandler';
 import { authenticateToken, requireRole } from '../auth/auth.middleware';
+import { recordAuditEvent } from '../audit/audit.service';
 import { User } from '../auth/user.model';
 import { AcademicTerm, AcademicTermDocument } from './academicTerm.model';
 import { Course } from './course.model';
 import { Class } from './class.model';
+import { Enrollment } from './enrollment.model';
 
 const router = Router();
 
@@ -79,7 +81,7 @@ const classCreateSchema = z
     termId: z.string().refine((val) => mongoose.isValidObjectId(val), 'Invalid academic term ID'),
     sectionCode: z.string().trim().min(1).max(30).transform((v) => v.toUpperCase()),
     teacherId: z.string().refine((val) => mongoose.isValidObjectId(val), 'Invalid teacher ID'),
-    capacity: z.number().int().min(1).max(500).default(50),
+    capacity: z.number().int().min(1).default(50),
   })
   .strict();
 
@@ -87,12 +89,85 @@ const classUpdateSchema = z
   .object({
     sectionCode: z.string().trim().min(1).max(30).transform((v) => v.toUpperCase()).optional(),
     teacherId: z.string().refine((val) => mongoose.isValidObjectId(val), 'Invalid teacher ID').optional(),
-    capacity: z.number().int().min(1).max(500).optional(),
+    capacity: z.number().int().min(1).optional(),
     status: z.enum([AcademicStatus.ACTIVE, AcademicStatus.ARCHIVED]).optional(),
   })
   .strict();
 
-// Require administrator authorization for all academic management routes
+// ── Teacher-facing Academic Endpoints ─────────────────────────────────────────
+
+router.get(
+  '/my-classes',
+  authenticateToken,
+  requireRole(UserRole.TEACHER),
+  asyncRoute(async (req, res) => {
+    if (!req.user || !mongoose.isValidObjectId(req.user.id)) {
+      throw unauthorized('Teacher account session is invalid');
+    }
+
+    const teacherObjectId = new mongoose.Types.ObjectId(req.user.id);
+
+    const classes = await Class.find({ teacherId: teacherObjectId })
+      .populate<{
+        courseId: {
+          _id: mongoose.Types.ObjectId;
+          code: string;
+          title: string;
+          department: string;
+          creditHours: number;
+        } | null;
+      }>('courseId', 'code title department creditHours')
+      .populate<{
+        termId: {
+          _id: mongoose.Types.ObjectId;
+          code: string;
+          name: string;
+          isCurrent: boolean;
+          startDate: Date;
+          endDate: Date;
+        } | null;
+      }>('termId', 'code name isCurrent startDate endDate')
+      .sort({ createdAt: -1 });
+
+    res.json({
+      success: true,
+      data: {
+        items: classes.map((item) => ({
+          id: item.id,
+          courseId: item.courseId ? item.courseId._id.toString() : '',
+          termId: item.termId ? item.termId._id.toString() : '',
+          sectionCode: item.sectionCode,
+          teacherId: item.teacherId.toString(),
+          capacity: item.capacity,
+          enrolledCount: item.enrolledCount ?? 0,
+          status: item.status,
+          createdAt: item.createdAt.toISOString(),
+          course: item.courseId
+            ? {
+                id: item.courseId._id.toString(),
+                code: item.courseId.code,
+                title: item.courseId.title,
+                department: item.courseId.department,
+                creditHours: item.courseId.creditHours,
+              }
+            : undefined,
+          term: item.termId
+            ? {
+                id: item.termId._id.toString(),
+                code: item.termId.code,
+                name: item.termId.name,
+                isCurrent: item.termId.isCurrent,
+                startDate: item.termId.startDate ? item.termId.startDate.toISOString() : undefined,
+                endDate: item.termId.endDate ? item.termId.endDate.toISOString() : undefined,
+              }
+            : undefined,
+        })),
+      },
+    });
+  }),
+);
+
+// Require administrator authorization for all academic management routes below
 router.use(authenticateToken, requireRole(UserRole.ADMIN));
 
 // ── Academic Terms ────────────────────────────────────────────────────────────
@@ -150,6 +225,25 @@ router.post(
         );
 
         if (!term) throw new Error('Failed to create academic term');
+
+        await recordAuditEvent({
+          action: AuditAction.ACADEMIC_TERM_CREATED,
+          category: AuditCategory.ACADEMIC,
+          actor: {
+            type: req.user ? 'AUTHENTICATED' : 'SYSTEM',
+            id: req.user?.id,
+            role: req.user?.role || 'admin',
+          },
+          target: { type: 'AcademicTerm', id: term.id },
+          details: {
+            termId: term.id,
+            code: term.code,
+            isCurrent: term.isCurrent,
+          },
+          session,
+          critical: true,
+        });
+
         return term;
       });
 
@@ -217,6 +311,26 @@ router.patch(
         }
 
         await existingTerm.save({ session });
+
+        await recordAuditEvent({
+          action: AuditAction.ACADEMIC_TERM_UPDATED,
+          category: AuditCategory.ACADEMIC,
+          actor: {
+            type: req.user ? 'AUTHENTICATED' : 'SYSTEM',
+            id: req.user?.id,
+            role: req.user?.role || 'admin',
+          },
+          target: { type: 'AcademicTerm', id: existingTerm.id },
+          details: {
+            termId: existingTerm.id,
+            code: existingTerm.code,
+            ...(input.isCurrent !== undefined ? { isCurrent: existingTerm.isCurrent } : {}),
+            ...(input.status !== undefined ? { status: existingTerm.status } : {}),
+          },
+          session,
+          critical: true,
+        });
+
         return existingTerm;
       });
 
@@ -390,11 +504,37 @@ router.get(
     if (req.query.teacherId && typeof req.query.teacherId === 'string' && mongoose.isValidObjectId(req.query.teacherId)) {
       filter.teacherId = req.query.teacherId;
     }
+    if (req.query.status && typeof req.query.status === 'string' && Object.values(AcademicStatus).includes(req.query.status as AcademicStatus)) {
+      filter.status = req.query.status;
+    }
 
     const classes = await Class.find(filter)
-      .populate<{ courseId: { _id: mongoose.Types.ObjectId; code: string; title: string } }>('courseId', 'code title')
-      .populate<{ termId: { _id: mongoose.Types.ObjectId; code: string; name: string } }>('termId', 'code name')
-      .populate<{ teacherId: { _id: mongoose.Types.ObjectId; name: string; email: string } }>('teacherId', 'name email')
+      .populate<{
+        courseId: {
+          _id: mongoose.Types.ObjectId;
+          code: string;
+          title: string;
+          department: string;
+          creditHours: number;
+        } | null;
+      }>('courseId', 'code title department creditHours')
+      .populate<{
+        termId: {
+          _id: mongoose.Types.ObjectId;
+          code: string;
+          name: string;
+          isCurrent: boolean;
+          startDate: Date;
+          endDate: Date;
+        } | null;
+      }>('termId', 'code name isCurrent startDate endDate')
+      .populate<{
+        teacherId: {
+          _id: mongoose.Types.ObjectId;
+          name: string;
+          email: string;
+        } | null;
+      }>('teacherId', 'name email')
       .sort({ createdAt: -1 });
 
     res.json({
@@ -407,6 +547,7 @@ router.get(
           sectionCode: item.sectionCode,
           teacherId: item.teacherId ? item.teacherId._id.toString() : '',
           capacity: item.capacity,
+          enrolledCount: item.enrolledCount ?? 0,
           status: item.status,
           createdAt: item.createdAt.toISOString(),
           course: item.courseId
@@ -414,6 +555,8 @@ router.get(
                 id: item.courseId._id.toString(),
                 code: item.courseId.code,
                 title: item.courseId.title,
+                department: item.courseId.department,
+                creditHours: item.courseId.creditHours,
               }
             : undefined,
           term: item.termId
@@ -421,6 +564,9 @@ router.get(
                 id: item.termId._id.toString(),
                 code: item.termId.code,
                 name: item.termId.name,
+                isCurrent: item.termId.isCurrent,
+                startDate: item.termId.startDate ? item.termId.startDate.toISOString() : undefined,
+                endDate: item.termId.endDate ? item.termId.endDate.toISOString() : undefined,
               }
             : undefined,
           teacher: item.teacherId
@@ -461,6 +607,16 @@ router.post(
     if (teacher.role !== UserRole.TEACHER) throw unprocessable('Selected user is not a teacher');
     if (teacher.status !== UserStatus.ACTIVE) throw unprocessable('Teacher account is not active');
 
+    // Prevent duplicate section for same course and term
+    const existingDuplicate = await Class.findOne({
+      courseId: course._id,
+      termId: term._id,
+      sectionCode: input.sectionCode,
+    });
+    if (existingDuplicate) {
+      throw conflict('A section with this code already exists for this course and term');
+    }
+
     try {
       const createdClass = await Class.create({
         courseId: course._id,
@@ -480,6 +636,7 @@ router.post(
           sectionCode: createdClass.sectionCode,
           teacherId: createdClass.teacherId.toString(),
           capacity: createdClass.capacity,
+          enrolledCount: createdClass.enrolledCount ?? 0,
           status: createdClass.status,
           createdAt: createdClass.createdAt.toISOString(),
         },
@@ -493,50 +650,70 @@ router.post(
   }),
 );
 
-router.patch(
-  '/classes/:id',
-  asyncRoute(async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      throw notFound('Class section');
-    }
-    const input = classUpdateSchema.parse(req.body);
-    const classItem = await Class.findById(req.params.id);
-    if (!classItem) throw notFound('Class section');
+const handleUpdateClass = async (req: Request, res: Response) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw notFound('Class section');
+  }
+  const input = classUpdateSchema.parse(req.body);
+  const classItem = await Class.findById(req.params.id);
+  if (!classItem) throw notFound('Class section');
 
-    if (input.teacherId !== undefined) {
-      const teacher = await User.findById(input.teacherId);
-      if (!teacher) throw unprocessable('Teacher account not found');
-      if (teacher.role !== UserRole.TEACHER) throw unprocessable('Selected user is not a teacher');
-      if (teacher.status !== UserStatus.ACTIVE) throw unprocessable('Teacher account is not active');
-      classItem.teacherId = teacher._id;
-    }
+  if (input.teacherId !== undefined) {
+    const teacher = await User.findById(input.teacherId);
+    if (!teacher) throw unprocessable('Teacher account not found');
+    if (teacher.role !== UserRole.TEACHER) throw unprocessable('Selected user is not a teacher');
+    if (teacher.status !== UserStatus.ACTIVE) throw unprocessable('Teacher account is not active');
+    classItem.teacherId = teacher._id;
+  }
 
-    if (input.sectionCode !== undefined) classItem.sectionCode = input.sectionCode;
-    if (input.capacity !== undefined) classItem.capacity = input.capacity;
-    if (input.status !== undefined) classItem.status = input.status;
-
-    try {
-      await classItem.save();
-      res.json({
-        success: true,
-        data: {
-          id: classItem.id,
-          courseId: classItem.courseId.toString(),
-          termId: classItem.termId.toString(),
-          sectionCode: classItem.sectionCode,
-          teacherId: classItem.teacherId.toString(),
-          capacity: classItem.capacity,
-          status: classItem.status,
-        },
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'MongoServerError' && 'code' in error && error.code === 11000) {
-        throw conflict('A section with this code already exists for this course and term');
-      }
-      throw error;
+  if (input.sectionCode !== undefined && input.sectionCode !== classItem.sectionCode) {
+    const duplicate = await Class.findOne({
+      courseId: classItem.courseId,
+      termId: classItem.termId,
+      sectionCode: input.sectionCode,
+      _id: { $ne: classItem._id },
+    });
+    if (duplicate) {
+      throw conflict('A section with this code already exists for this course and term');
     }
-  }),
-);
+    classItem.sectionCode = input.sectionCode;
+  }
+
+  if (input.capacity !== undefined) {
+    const enrolledCount = classItem.enrolledCount ?? 0;
+    if (input.capacity < enrolledCount) {
+      throw unprocessable(`Capacity cannot be lower than currently enrolled students (${enrolledCount})`);
+    }
+    classItem.capacity = input.capacity;
+  }
+
+  if (input.status !== undefined) classItem.status = input.status;
+
+  try {
+    await classItem.save();
+    res.json({
+      success: true,
+      data: {
+        id: classItem.id,
+        courseId: classItem.courseId.toString(),
+        termId: classItem.termId.toString(),
+        sectionCode: classItem.sectionCode,
+        teacherId: classItem.teacherId.toString(),
+        capacity: classItem.capacity,
+        enrolledCount: classItem.enrolledCount ?? 0,
+        status: classItem.status,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'MongoServerError' && 'code' in error && error.code === 11000) {
+      throw conflict('A section with this code already exists for this course and term');
+    }
+    throw error;
+  }
+};
+
+router.put('/classes/:id', asyncRoute(handleUpdateClass));
+router.patch('/classes/:id', asyncRoute(handleUpdateClass));
 
 router.delete(
   '/classes/:id',
@@ -546,6 +723,14 @@ router.delete(
     }
     const classItem = await Class.findById(req.params.id);
     if (!classItem) throw notFound('Class section');
+
+    const hasEnrollmentHistory = await Enrollment.exists({ classId: classItem._id });
+    const currentEnrolled = classItem.enrolledCount ?? 0;
+    if (hasEnrollmentHistory || currentEnrolled > 0) {
+      throw conflict(
+        'Cannot delete class section with existing enrollment records. Archive the section instead.',
+      );
+    }
 
     await Class.deleteOne({ _id: classItem._id });
     res.json({

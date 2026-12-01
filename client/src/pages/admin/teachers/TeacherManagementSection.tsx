@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ApiSuccess, TeacherSummaryDto } from '@exam-system/shared';
 import { ContentState } from '../../../components/ui/ContentState';
+import { UserAvatar } from '../../../components/auth/UserAvatar';
 import { apiClient } from '../../../lib/axios';
 import { CreateTeacherModal } from './CreateTeacherModal';
 import { TeacherStatusModal } from './TeacherStatusModal';
@@ -146,7 +147,18 @@ export function TeacherManagementSection() {
             <tbody>
               {filteredTeachers.map((teacher) => (
                 <tr key={teacher.id}>
-                  <td className="admin-table__primary">{teacher.name}</td>
+                  <td className="admin-table__primary">
+                    <div className="admin-user-cell">
+                      <UserAvatar
+                        photoUrl={teacher.profilePhoto?.url}
+                        name={teacher.name}
+                        fallbackInitial="T"
+                        size="sm"
+                        decorative
+                      />
+                      <span>{teacher.name}</span>
+                    </div>
+                  </td>
                   <td>{teacher.email}</td>
                   <td>
                     <span className="admin-table__badge">

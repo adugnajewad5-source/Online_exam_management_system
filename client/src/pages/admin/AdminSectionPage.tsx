@@ -6,8 +6,12 @@ import { Link, useParams } from 'react-router-dom';
 import { AdminModuleIcon } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
 import { apiClient } from '../../lib/axios';
-import { adminSections } from './adminNavigation';
+import { adminSections, getAdminSection } from './adminNavigation';
+import { AcademicManagementSection } from './academic/AcademicManagementSection';
 import { TeacherManagementSection } from './teachers/TeacherManagementSection';
+import { AdminExamsSection } from './exams/AdminExamsSection';
+import { AdminQuestionBankSection } from './questionBank/AdminQuestionBankSection';
+import { AdminResultsSection } from './results/AdminResultsSection';
 
 interface PendingApplicant {
   id: string;
@@ -31,7 +35,9 @@ function formattedDate(value: string): string {
 
 export default function AdminSectionPage() {
   const { section: sectionParam } = useParams();
-  const section = adminSections.find((item) => item.key === sectionParam);
+  const section =
+    getAdminSection(sectionParam) ??
+    adminSections.find((item) => item.key === sectionParam);
   const queryClient = useQueryClient();
 
   const [feedback, setFeedback] = useState<{
@@ -147,7 +153,15 @@ export default function AdminSectionPage() {
                 {section.available
                   ? section.key === 'applications'
                     ? 'Pending student applications from the account service.'
-                    : 'Teacher directory and account management from the user service.'
+                    : section.key === 'teachers'
+                      ? 'Teacher directory and account management from the user service.'
+                      : section.key === 'courses'
+                        ? 'Course catalog, academic terms, and class sections.'
+                        : section.key === 'question-bank'
+                          ? 'Institutional question bank oversight, course curation, and version audit.'
+                          : section.key === 'results' || section.key === 'grading'
+                            ? 'Review completed gradings and approve publication of student results.'
+                            : 'Examination oversight, schedule review, and session monitoring.'
                   : 'This area is shown for navigation, but its data service is not available yet.'}
               </p>
             </div>
@@ -190,6 +204,10 @@ export default function AdminSectionPage() {
         )}
 
         {section.key === 'teachers' && <TeacherManagementSection />}
+        {section.key === 'courses' && <AcademicManagementSection />}
+        {section.key === 'exams' && <AdminExamsSection />}
+        {section.key === 'question-bank' && <AdminQuestionBankSection />}
+        {(section.key === 'results' || section.key === 'grading') && <AdminResultsSection />}
 
         {section.key === 'applications' && applications.isPending && (
           <ContentState

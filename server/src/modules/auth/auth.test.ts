@@ -47,6 +47,10 @@ beforeAll(async () => {
   process.env.STUDENT_REGISTRATION_START = '2020-01-01T00:00:00.000Z';
   process.env.STUDENT_REGISTRATION_END = '2099-01-01T00:00:00.000Z';
 
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
+
   memory = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   process.env.MONGODB_URI = memory.getUri('authentication_test');
   if (!process.env.MONGODB_URI.includes('127.0.0.1') && !process.env.MONGODB_URI.includes('localhost')) {

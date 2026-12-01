@@ -1,19 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { type ApiSuccess, type UserProfileDto } from '@exam-system/shared';
+import { apiClient } from '../lib/axios';
 import { useLogout } from '../features/auth/useLogout';
 import { useAuthStore } from '../store/authStore';
-import { adminSections } from '../pages/admin/adminNavigation';
+import { adminAllSections } from '../pages/admin/adminNavigation';
 import { AdminModuleIcon } from '../components/admin/AdminFeatureCard';
+import { NotificationBell } from '../components/notifications/NotificationBell';
+import { ChangePasswordModal } from '../components/auth/ChangePasswordModal';
+import { ProfilePhotoModal } from '../components/auth/ProfilePhotoModal';
+import { UserAvatar } from '../components/auth/UserAvatar';
 import './AdminLayout.css';
 
 export default function AdminLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const role = useAuthStore((state) => state.user?.role);
+  const [profilePhotoOpen, setProfilePhotoOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const user = useAuthStore((state) => state.user);
+  const updateProfilePhoto = useAuthStore((state) => state.updateProfilePhoto);
   const { logout, isLoggingOut, error } = useLogout();
   const location = useLocation();
 
-  const activeSection = adminSections.find((section) => section.path === location.pathname);
+  const profileQuery = useQuery<UserProfileDto | null>({
+    queryKey: ['auth', 'me', user?.id ?? 'guest'],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiSuccess<{ user?: UserProfileDto }>>('/auth/me');
+      return data?.data?.user ?? null;
+    },
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    const remoteUser = profileQuery.data;
+    if (!remoteUser || !user?.id || remoteUser.id !== user.id) {
+      return;
+    }
+    const localPhotoUrl = user.profilePhoto?.url ?? null;
+    const remotePhotoUrl = remoteUser.profilePhoto?.url ?? null;
+    const localUploadedAt = user.profilePhoto?.uploadedAt ?? null;
+    const remoteUploadedAt = remoteUser.profilePhoto?.uploadedAt ?? null;
+    if (localPhotoUrl !== remotePhotoUrl || localUploadedAt !== remoteUploadedAt) {
+      updateProfilePhoto(remoteUser.profilePhoto, user.id);
+    }
+  }, [
+    profileQuery.data,
+    updateProfilePhoto,
+    user?.id,
+    user?.profilePhoto?.uploadedAt,
+    user?.profilePhoto?.url,
+  ]);
+
+  const resolvedUser = profileQuery.data ?? user;
+  const role = resolvedUser?.role ?? user?.role;
+
+  const activeSection = adminAllSections.find((section) => section.path === location.pathname);
   const pageTitle = activeSection?.label ?? 'Overview';
 
   return (
@@ -56,7 +100,7 @@ export default function AdminLayout() {
             <span className="admin-nav__icon" aria-hidden="true">⌂</span>
             <span>Overview</span>
           </NavLink>
-          {adminSections.map((section) => (
+          {adminAllSections.map((section) => (
             <NavLink
               key={section.key}
               to={section.path}
@@ -94,38 +138,77 @@ export default function AdminLayout() {
             <span className="admin-topbar__eyebrow">ADMINISTRATION</span>
             <h1>{pageTitle}</h1>
           </div>
-          <div className="admin-profile">
-            <button
-              className="admin-profile__trigger"
-              type="button"
-              aria-label="Administrator profile controls"
-              aria-expanded={profileOpen}
-              aria-controls="admin-profile-controls"
-              onClick={() => setProfileOpen((open) => !open)}
-            >
-              <span className="admin-profile__avatar" aria-hidden="true">A</span>
-              <span className="admin-profile__identity">
-                <strong>Administrator</strong>
-                <small>{role ?? 'Admin'}</small>
-              </span>
-              <span className="admin-profile__chevron" aria-hidden="true">⌄</span>
-            </button>
-            <div
-              className="admin-profile__menu"
-              id="admin-profile-controls"
-              hidden={!profileOpen}
-            >
-              <div className="admin-profile__menu-label">Signed in as {role ?? 'Admin'}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <NotificationBell />
+            <div className="admin-profile">
               <button
+                ref={profileTriggerRef}
+                className="admin-profile__trigger"
                 type="button"
-                disabled={isLoggingOut}
-                onClick={() => void logout()}
+                aria-label="Administrator profile controls"
+                aria-expanded={profileOpen}
+                aria-controls="admin-profile-controls"
+                onClick={() => setProfileOpen((open) => !open)}
               >
-                {isLoggingOut ? 'Signing out…' : 'Sign out'}
+                <UserAvatar
+                  photoUrl={resolvedUser?.profilePhoto?.url}
+                  name={resolvedUser?.name || user?.name}
+                  fallbackInitial="A"
+                  size="md"
+                  decorative
+                />
+                <span className="admin-profile__identity">
+                  <strong>{resolvedUser?.name || user?.name || 'Administrator'}</strong>
+                  <small>{role ?? 'Admin'}</small>
+                </span>
+                <span className="admin-profile__chevron" aria-hidden="true">⌄</span>
               </button>
+              <div
+                className="admin-profile__menu"
+                id="admin-profile-controls"
+                hidden={!profileOpen}
+              >
+                <div className="admin-profile__menu-label">Signed in as {role ?? 'Admin'}</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setProfilePhotoOpen(true);
+                  }}
+                >
+                  Profile photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setChangePasswordOpen(true);
+                  }}
+                >
+                  Change password
+                </button>
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={() => void logout()}
+                >
+                  {isLoggingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              </div>
             </div>
           </div>
         </header>
+
+        <ProfilePhotoModal
+          isOpen={profilePhotoOpen}
+          onClose={() => setProfilePhotoOpen(false)}
+          restoreFocusRef={profileTriggerRef}
+        />
+
+        <ChangePasswordModal
+          isOpen={changePasswordOpen}
+          onClose={() => setChangePasswordOpen(false)}
+        />
 
         {error && (
           <div className="admin-global-error" role="alert">

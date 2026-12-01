@@ -1,5 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiSuccess, TeacherSummaryDto } from '@exam-system/shared';
+import type {
+  AdminExamOversightResponseDto,
+  ApiSuccess,
+  CourseDto,
+  TeacherSummaryDto,
+} from '@exam-system/shared';
 import { Link } from 'react-router-dom';
 import { AdminFeatureCard } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
@@ -34,6 +39,36 @@ export default function AdminDashboardPage() {
     },
   });
 
+  const courses = useQuery({
+    queryKey: ['admin', 'courses'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiSuccess<{ items: CourseDto[] }>>(
+        '/academic/courses',
+      );
+      return data.data.items;
+    },
+  });
+
+  const exams = useQuery({
+    queryKey: ['admin', 'exams-count'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiSuccess<AdminExamOversightResponseDto>>(
+        '/exams/admin/oversight?limit=1',
+      );
+      return data.data;
+    },
+  });
+
+  const resultsQueue = useQuery({
+    queryKey: ['admin', 'results-queue-count'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiSuccess<AdminExamOversightResponseDto>>(
+        '/exams/admin/oversight?status=grading_complete&limit=1',
+      );
+      return data.data;
+    },
+  });
+
   const applicationDetail = applications.isPending
     ? 'Loading the current application list.'
     : applications.isError
@@ -49,6 +84,30 @@ export default function AdminDashboardPage() {
       : teachers.data.length === 0
         ? 'No teachers registered.'
         : `${teachers.data.length} registered teacher${teachers.data.length === 1 ? '' : 's'}.`;
+
+  const courseDetail = courses.isPending
+    ? 'Loading the course catalog.'
+    : courses.isError
+      ? 'Course data could not be loaded.'
+      : courses.data.length === 0
+        ? 'No courses cataloged.'
+        : `${courses.data.length} course${courses.data.length === 1 ? '' : 's'} cataloged.`;
+
+  const examDetail = exams.isPending
+    ? 'Loading examination metrics.'
+    : exams.isError
+      ? 'Examination data could not be loaded.'
+      : exams.data.total === 0
+        ? 'No examinations cataloged.'
+        : `${exams.data.total} examination${exams.data.total === 1 ? '' : 's'} managed.`;
+
+  const resultsDetail = resultsQueue.isPending
+    ? 'Loading grading approval queue.'
+    : resultsQueue.isError
+      ? 'Grading approval data could not be loaded.'
+      : resultsQueue.data.total === 0
+        ? 'No examinations awaiting publication approval.'
+        : `${resultsQueue.data.total} examination${resultsQueue.data.total === 1 ? '' : 's'} awaiting publication approval.`;
 
   return (
     <>
@@ -68,7 +127,11 @@ export default function AdminDashboardPage() {
               ? applicationDetail
               : section.key === 'teachers'
                 ? teacherDetail
-                : section.description;
+                : section.key === 'courses'
+                  ? courseDetail
+                  : section.key === 'exams'
+                    ? examDetail
+                    : resultsDetail;
 
           const statusLabel =
             section.key === 'applications'
@@ -83,7 +146,23 @@ export default function AdminDashboardPage() {
                   : teachers.isError
                     ? 'Data unavailable'
                     : 'Connected'
-                : 'Not connected';
+                : section.key === 'courses'
+                  ? courses.isPending
+                    ? 'Loading'
+                    : courses.isError
+                      ? 'Data unavailable'
+                      : 'Connected'
+                  : section.key === 'exams'
+                    ? exams.isPending
+                      ? 'Loading'
+                      : exams.isError
+                        ? 'Data unavailable'
+                        : 'Connected'
+                    : resultsQueue.isPending
+                      ? 'Loading'
+                      : resultsQueue.isError
+                        ? 'Data unavailable'
+                        : 'Connected';
 
           const tone =
             section.key === 'applications'
@@ -98,7 +177,23 @@ export default function AdminDashboardPage() {
                   : teachers.isError
                     ? 'error'
                     : 'available'
-                : 'unavailable';
+                : section.key === 'courses'
+                  ? courses.isPending
+                    ? 'loading'
+                    : courses.isError
+                      ? 'error'
+                      : 'available'
+                  : section.key === 'exams'
+                    ? exams.isPending
+                      ? 'loading'
+                      : exams.isError
+                        ? 'error'
+                        : 'available'
+                    : resultsQueue.isPending
+                      ? 'loading'
+                      : resultsQueue.isError
+                        ? 'error'
+                        : 'available';
 
           return (
             <AdminFeatureCard

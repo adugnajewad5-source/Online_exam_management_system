@@ -15,6 +15,9 @@
     "build:server": "npm run build --workspace=server",
     "build:shared": "npm run build --workspace=packages/shared",
     "setup:admin": "npm run build:shared && npm run build --workspace=server && npm run setup:admin --workspace=server",
+    "backup": "npm run backup --workspace=server --",
+    "restore": "npm run restore --workspace=server --",
+    "verify-backup": "npm run verify-backup --workspace=server --",
     "test:auth": "npm run build:shared && npm test --workspace=server",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"

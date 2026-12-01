@@ -10,7 +10,13 @@
     "start": "node dist/app.js",
     "lint": "eslint src --ext .ts",
     "test": "jest --config jest.config.cjs --runInBand",
-    "setup:admin": "node dist/scripts/bootstrapAdmin.js"
+    "setup:admin": "node dist/scripts/bootstrapAdmin.js",
+    "prebackup": "npm run build",
+    "backup": "node dist/scripts/backupDatabase.js",
+    "prerestore": "npm run build",
+    "restore": "node dist/scripts/restoreDatabase.js",
+    "preverify-backup": "npm run build",
+    "verify-backup": "node dist/scripts/verifyBackup.js"
   },
   "dependencies": {
     "@exam-system/shared": "*",
@@ -24,6 +30,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.4.1",
     "morgan": "^1.10.0",
+    "sharp": "^0.33.5",
     "winston": "^3.13.0",
     "zod": "^3.23.8"
   },
