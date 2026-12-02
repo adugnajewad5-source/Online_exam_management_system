@@ -7,7 +7,19 @@
  */
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const BASE_URL = '/api'; // Proxied to http://localhost:3000/api in development
+/**
+ * Resolves the API base URL from `VITE_API_URL`, preserving `/api` when unset
+ * so local Vite dev proxying and existing tests continue to work unchanged.
+ */
+export function resolveApiBaseUrl(rawApiUrl?: string): string {
+  const trimmed = rawApiUrl?.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return '/api';
+  }
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+}
+
+const BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,
