@@ -1,8 +1,4 @@
-/**
- * Express application entry point.
- * Sets up middleware, mounts routes, connects to the database,
- * and starts the HTTP server.
- */
+
 import http from 'http';
 import mongoose from 'mongoose';
 import express from 'express';
