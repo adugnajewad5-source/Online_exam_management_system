@@ -16,7 +16,10 @@
     "noImplicitOverride": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@exam-system/shared": ["../packages/shared/src/index.ts"]
+    }
   },
   "include": ["src"]
 }

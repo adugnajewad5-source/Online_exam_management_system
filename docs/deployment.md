@@ -96,9 +96,9 @@ Health:   http://localhost:3000/api/health
 
 1. Push the repository to GitHub.
 2. Connect the repository to Vercel.
-3. Set **Root Directory** to `client`.
-4. Vercel auto-detects Vite. Build command: `npm run build`. Output: `dist`.
-5. Set environment variable `VITE_API_URL` if needed (currently proxied via Vite in dev).
+3. Set **Root Directory** to `client` (and ensure **Include source files outside of the Root Directory in the Build Step** is enabled in Vercel Project Settings).
+4. Leave Build/Install overrides blank so `client/vercel.json` handles monorepo workspace install (`cd .. && npm ci --include=dev`), shared package build (`cd .. && npm run build:shared && npm run build:client`), output (`dist`), and SPA route rewrites (`/index.html`).
+5. Set environment variable `VITE_API_URL` to your deployed Render backend URL (for example `https://<your-render-service>.onrender.com`).
 
 ## Render Deployment (Backend)
 
