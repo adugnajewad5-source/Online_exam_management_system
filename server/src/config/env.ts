@@ -13,6 +13,29 @@ if (fs.existsSync(envPath)) {
   dotenv.config({ path: envPath });
 }
 
+export function parseFrontendOrigins(rawValue: string): string[] {
+  const entries = rawValue
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  if (entries.length === 0) {
+    throw new Error('FRONTEND_URL must contain at least one valid origin URL');
+  }
+
+  return Array.from(
+    new Set(
+      entries.map((entry) => {
+        const parsedUrl = new URL(entry);
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+          throw new Error(`Unsupported FRONTEND_URL protocol: ${parsedUrl.protocol}`);
+        }
+        return parsedUrl.origin;
+      }),
+    ),
+  );
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -36,7 +59,19 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
-  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  FRONTEND_URL: z
+    .string()
+    .default('http://localhost:5173')
+    .superRefine((value, ctx) => {
+      try {
+        parseFrontendOrigins(value);
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: err instanceof Error ? err.message : 'Invalid FRONTEND_URL',
+        });
+      }
+    }),
   AGENDA_DB_COLLECTION: z.string().default('scheduled_jobs'),
 });
 

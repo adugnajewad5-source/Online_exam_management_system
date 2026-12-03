@@ -7,7 +7,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 
-import { env } from './config/env';
+import { env, parseFrontendOrigins } from './config/env';
 import { logger } from './config/logger';
 import {
   connectDatabase,
@@ -74,10 +74,22 @@ const SHUTDOWN_TIMEOUT_MS = 10000;
 // ── Security headers (must remain first) ────────────────────────────────────
 app.use(helmet());
 
-// ── CORS — restricted to the configured frontend origin ────────────────────
+const allowedCorsOrigins = parseFrontendOrigins(env.FRONTEND_URL);
+
+export function isCorsOriginAllowed(
+  origin: string | undefined,
+  allowedOrigins: readonly string[] = allowedCorsOrigins,
+): boolean {
+  if (!origin) return true;
+  return allowedOrigins.includes(origin);
+}
+
+// ── CORS — restricted to the configured frontend origin(s) ─────────────────
 app.use(
   cors({
-    origin: env.FRONTEND_URL,
+    origin: (origin, callback) => {
+      callback(null, isCorsOriginAllowed(origin));
+    },
     credentials: true, // required for httpOnly cookie refresh tokens
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

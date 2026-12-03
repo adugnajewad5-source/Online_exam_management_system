@@ -108,23 +108,32 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-function refreshCookieOptions() {
+export function getRefreshCookieSecurityOptions(
+  nodeEnv: string = env.NODE_ENV,
+): {
+  httpOnly: true;
+  secure: boolean;
+  sameSite: 'none' | 'strict';
+  path: string;
+} {
+  const isProduction = nodeEnv === 'production';
   return {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'none' as const,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'strict',
     path: '/api/auth',
+  };
+}
+
+function refreshCookieOptions() {
+  return {
+    ...getRefreshCookieSecurityOptions(),
     maxAge: durationSeconds(env.JWT_REFRESH_EXPIRES) * 1000,
   };
 }
 
 function clearRefreshCookie(res: Response): void {
-  res.clearCookie('refreshToken', {
-    httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'none',
-    path: '/api/auth',
-  });
+  res.clearCookie('refreshToken', getRefreshCookieSecurityOptions());
 }
 
 function issueAccessToken(

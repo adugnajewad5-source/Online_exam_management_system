@@ -8,6 +8,8 @@ let app: Express;
 let User: typeof import('./user.model').User;
 let AuthSession: typeof import('./session.model').AuthSession;
 let isAllowedInitialAdminEmail: typeof import('../../scripts/bootstrapAdmin').isAllowedInitialAdminEmail;
+let parseFrontendOrigins: typeof import('../../config/env').parseFrontendOrigins;
+let getRefreshCookieSecurityOptions: typeof import('./auth.routes').getRefreshCookieSecurityOptions;
 
 function getRefreshCookie(response: request.Response): string {
   const raw = response.headers['set-cookie'];
@@ -46,6 +48,7 @@ beforeAll(async () => {
   process.env.INITIAL_ADMIN_EMAIL_EXCEPTION = 'adugna5@gmail.com';
   process.env.STUDENT_REGISTRATION_START = '2020-01-01T00:00:00.000Z';
   process.env.STUDENT_REGISTRATION_END = '2099-01-01T00:00:00.000Z';
+  process.env.FRONTEND_URL = 'https://online-exam-management-system-ttfs.vercel.app/, http://localhost:5173';
 
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
@@ -59,9 +62,13 @@ beforeAll(async () => {
 
   const database = await import('../../config/database');
   const application = await import('../../app');
+  const envModule = await import('../../config/env');
+  const authRoutes = await import('./auth.routes');
   ({ User } = await import('./user.model'));
   ({ AuthSession } = await import('./session.model'));
   ({ isAllowedInitialAdminEmail } = await import('../../scripts/bootstrapAdmin'));
+  ({ parseFrontendOrigins } = envModule);
+  ({ getRefreshCookieSecurityOptions } = authRoutes);
   app = application.default;
   await database.connectDatabase();
   await User.init();
@@ -286,6 +293,72 @@ describe('authentication API', () => {
       });
     expect(nationalIdSubmitted.status).toBe(422);
     expect(await User.countDocuments({})).toBe(0);
+  });
+
+  test('normalizes FRONTEND_URL origins and enforces cross-origin CORS with credentials', async () => {
+    expect(
+      parseFrontendOrigins('https://online-exam-management-system-ttfs.vercel.app/, http://localhost:5173/'),
+    ).toEqual([
+      'https://online-exam-management-system-ttfs.vercel.app',
+      'http://localhost:5173',
+    ]);
+    expect(() => parseFrontendOrigins('ftp://example.com')).toThrow(/Unsupported FRONTEND_URL/);
+
+    const vercelOrigin = 'https://online-exam-management-system-ttfs.vercel.app';
+    const preflight = await request(app)
+      .options('/api/auth/refresh')
+      .set('Origin', vercelOrigin)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type');
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(vercelOrigin);
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+
+    const unauthenticatedRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', vercelOrigin);
+    expect(unauthenticatedRefresh.status).toBe(401);
+    expect(unauthenticatedRefresh.headers['access-control-allow-origin']).toBe(vercelOrigin);
+    expect(unauthenticatedRefresh.headers['access-control-allow-credentials']).toBe('true');
+
+    const untrustedRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', 'https://untrusted.example.com');
+    expect(untrustedRefresh.status).toBe(401);
+    expect(untrustedRefresh.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  test('applies SameSite=None and Secure in production while preserving strict cookies locally', async () => {
+    expect(getRefreshCookieSecurityOptions('production')).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/api/auth',
+    });
+    expect(getRefreshCookieSecurityOptions('test')).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'strict',
+      path: '/api/auth',
+    });
+
+    await createUser('expired-session@university.edu', { applicationStatus: 'approved' });
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'expired-session@university.edu', password: 'correct horse battery' });
+    expect(login.status).toBe(200);
+    const cookie = getRefreshCookie(login);
+
+    await AuthSession.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const expiredRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', cookie);
+    expect(expiredRefresh.status).toBe(401);
+    const clearedHeaders = expiredRefresh.headers['set-cookie'];
+    const clearedCookie = Array.isArray(clearedHeaders) ? clearedHeaders[0] : clearedHeaders;
+    expect(clearedCookie).toMatch(/refreshToken=;/i);
+    expect(clearedCookie).toMatch(/path=\/api\/auth/i);
+    expect(clearedCookie).toMatch(/httponly/i);
   });
 
   test('rate limits repeated sign-in attempts', async () => {
