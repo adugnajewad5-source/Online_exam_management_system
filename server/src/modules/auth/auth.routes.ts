@@ -112,7 +112,7 @@ function refreshCookieOptions() {
   return {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    sameSite: 'none' as const,
     path: '/api/auth',
     maxAge: durationSeconds(env.JWT_REFRESH_EXPIRES) * 1000,
   };
@@ -122,7 +122,7 @@ function clearRefreshCookie(res: Response): void {
   res.clearCookie('refreshToken', {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
-    sameSite: 'strict',
+    sameSite: 'none',
     path: '/api/auth',
   });
 }
