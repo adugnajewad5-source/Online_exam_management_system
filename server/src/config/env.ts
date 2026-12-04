@@ -51,9 +51,16 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES: z.string().regex(/^\d+[smhd]$/).default('7d'),
   UNIVERSITY_EMAIL_DOMAIN: z
     .string()
+    .trim()
+    .toLowerCase()
     .regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i)
-    .default('university.edu'),
-  INITIAL_ADMIN_EMAIL_EXCEPTION: z.string().email().transform((value) => value.toLowerCase()).optional(),
+    .default('ginirpolytechnic.edu.et'),
+  INITIAL_ADMIN_EMAIL_EXCEPTION: z
+    .string()
+    .trim()
+    .email()
+    .transform((value) => value.toLowerCase())
+    .optional(),
   STUDENT_REGISTRATION_START: z.coerce.date().optional(),
   STUDENT_REGISTRATION_END: z.coerce.date().optional(),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),

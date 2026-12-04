@@ -1,45 +1,123 @@
-import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { FormEvent, useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
 import type { ApiSuccess, ProfilePhotoDto } from '@exam-system/shared';
 import { UserRole } from '@exam-system/shared';
 import { apiClient } from '../lib/axios';
 import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../store/authStore';
+import {
+  ROLE_PORTAL_OPTIONS,
+  extractAuthErrorMessage,
+  getDashboardPathForRole,
+  getRoleDisplayName,
+  getRolePortalMeta,
+  validateApplicationFields,
+  validateSignInFields,
+  type ApplicationFieldErrors,
+  type LoginFieldErrors,
+  type LoginRoleSelection,
+} from './login.utils';
 import './LoginPage.css';
+
+interface LoginResponseData {
+  accessToken: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    studentFid?: string;
+    profilePhoto?: ProfilePhotoDto;
+  };
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const currentUser = useAuthStore((state) => state.user);
+
+  const [selectedRole, setSelectedRole] = useState<LoginRoleSelection>('auto');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmationPassword, setConfirmationPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors & ApplicationFieldErrors>({});
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [applicationSubmitted, setApplicationSubmitted] = useState(false);
 
-  function switchMode(applyMode: boolean) {
-    setIsApplying(applyMode);
+  const submitLockRef = useRef(false);
+
+  if (isAuthenticated && currentUser) {
+    return <Navigate to={getDashboardPathForRole(currentUser.role)} replace />;
+  }
+
+  const activeRoleMeta = getRolePortalMeta(selectedRole);
+
+  function clearFeedback() {
     setError('');
+    setFieldErrors({});
+  }
+
+  function switchMode(applyMode: boolean) {
+    if (submitLockRef.current) return;
+    setIsApplying(applyMode);
+    clearFeedback();
     setShowPassword(false);
     setShowConfirmPassword(false);
   }
 
+  function handleRoleChange(role: LoginRoleSelection) {
+    if (submitLockRef.current) return;
+    setSelectedRole(role);
+    setError('');
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    if (submitLockRef.current) return;
+
+    clearFeedback();
+
+    const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+
+    if (isApplying) {
+      const validationErrors = validateApplicationFields({
+        name: trimmedName,
+        email: trimmedEmail,
+        password,
+        confirmationPassword,
+      });
+      if (Object.keys(validationErrors).length > 0) {
+        setFieldErrors(validationErrors);
+        setError('Please correct the highlighted fields below.');
+        return;
+      }
+    } else {
+      const validationErrors = validateSignInFields({
+        email: trimmedEmail,
+        password,
+      });
+      if (Object.keys(validationErrors).length > 0) {
+        setFieldErrors(validationErrors);
+        setError('Please enter a valid email and password.');
+        return;
+      }
+    }
+
+    submitLockRef.current = true;
     setIsSubmitting(true);
+
     try {
       if (isApplying) {
-        if (password !== confirmationPassword) {
-          throw new Error('The passwords do not match.');
-        }
         await apiClient.post<ApiSuccess<{ id: string; applicationStatus: string }>>(
           '/auth/register',
-          { name, email, password },
+          { name: trimmedName, email: trimmedEmail, password },
         );
         setApplicationSubmitted(true);
         setPassword('');
@@ -49,56 +127,37 @@ export default function LoginPage() {
         return;
       }
 
-      const { data } = await apiClient.post<
-        ApiSuccess<{
-          accessToken: string;
-          user: {
-            id: string;
-            name: string;
-            email: string;
-            role: UserRole;
-            studentFid?: string;
-            profilePhoto?: ProfilePhotoDto;
-          };
-        }>
-      >('/auth/login', { email, password });
+      const { data } = await apiClient.post<ApiSuccess<LoginResponseData>>('/auth/login', {
+        email: trimmedEmail,
+        password,
+      });
+
+      if (selectedRole !== 'auto' && data.data.user.role !== selectedRole) {
+        await apiClient
+          .post(
+            '/auth/logout',
+            {},
+            { headers: { Authorization: `Bearer ${data.data.accessToken}` } },
+          )
+          .catch(() => {});
+        const actualRoleLabel = getRoleDisplayName(data.data.user.role);
+        const chosenRoleLabel = getRoleDisplayName(selectedRole);
+        setError(
+          `This account is registered as ${actualRoleLabel}, not ${chosenRoleLabel}. Select ${actualRoleLabel} or Auto to sign in.`,
+        );
+        return;
+      }
+
       queryClient.clear();
       if (!setAuth(data.data.accessToken, data.data.user)) {
         throw new Error('The server returned an invalid session. Please try again.');
       }
-      const destination = {
-        [UserRole.ADMIN]: '/admin',
-        [UserRole.TEACHER]: '/teacher',
-        [UserRole.STUDENT]: '/student',
-      }[data.data.user.role];
-      navigate(destination, { replace: true });
+
+      navigate(getDashboardPathForRole(data.data.user.role), { replace: true });
     } catch (requestError: unknown) {
-      if (typeof requestError === 'object' && requestError !== null && 'response' in requestError) {
-        const response = requestError.response;
-        if (typeof response === 'object' && response !== null && 'data' in response) {
-          const responseData = response.data;
-          if (
-            typeof responseData === 'object' &&
-            responseData !== null &&
-            'error' in responseData &&
-            typeof responseData.error === 'object' &&
-            responseData.error !== null &&
-            'message' in responseData.error &&
-            typeof responseData.error.message === 'string'
-          ) {
-            setError(responseData.error.message);
-          } else {
-            setError(isApplying ? 'Application failed. Please try again.' : 'Sign-in failed. Please try again.');
-          }
-        } else {
-          setError('Could not reach the server. Check your connection and try again.');
-        }
-      } else if (requestError instanceof Error) {
-        setError(requestError.message);
-      } else {
-        setError(isApplying ? 'Application failed. Please try again.' : 'Sign-in failed. Please try again.');
-      }
+      setError(extractAuthErrorMessage(requestError, isApplying));
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   }
@@ -161,6 +220,7 @@ export default function LoginPage() {
                 role="tab"
                 aria-selected={!isApplying}
                 className={`login-mode-tab${!isApplying ? ' is-active' : ''}`}
+                disabled={isSubmitting}
                 onClick={() => switchMode(false)}
               >
                 Sign in
@@ -170,6 +230,7 @@ export default function LoginPage() {
                 role="tab"
                 aria-selected={isApplying}
                 className={`login-mode-tab${isApplying ? ' is-active' : ''}`}
+                disabled={isSubmitting}
                 onClick={() => switchMode(true)}
               >
                 Student application
@@ -193,6 +254,42 @@ export default function LoginPage() {
                   : 'Sign in with your institutional credentials to open your workspace.'}
             </p>
           </header>
+
+          {!applicationSubmitted && !isApplying && (
+            <div className="login-role-section">
+              <div className="login-role-header">
+                <span className="login-role-label" id="login-role-label">
+                  Portal role
+                </span>
+                <span className="login-field-hint">
+                  {selectedRole === 'auto' ? 'Auto-detect enabled' : `${activeRoleMeta.label} portal`}
+                </span>
+              </div>
+              <div
+                className="login-role-grid"
+                role="radiogroup"
+                aria-labelledby="login-role-label"
+              >
+                {ROLE_PORTAL_OPTIONS.map((option) => {
+                  const isSelected = selectedRole === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`login-role-pill${isSelected ? ' is-selected' : ''}`}
+                      disabled={isSubmitting}
+                      onClick={() => handleRoleChange(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="login-role-helper">{activeRoleMeta.helper}</p>
+            </div>
+          )}
 
           {error && (
             <div className="login-alert login-alert--error" role="alert">
@@ -229,37 +326,69 @@ export default function LoginPage() {
               </span>
             </div>
           ) : (
-            <form className="login-form" onSubmit={handleSubmit}>
+            <form className="login-form" noValidate aria-busy={isSubmitting} onSubmit={handleSubmit}>
               {isApplying && (
                 <div className="login-field">
                   <label htmlFor="applicant-name">Full name</label>
                   <input
-                    className="login-input"
+                    className={`login-input${fieldErrors.name ? ' is-invalid' : ''}`}
                     id="applicant-name"
                     name="name"
                     type="text"
                     autoComplete="name"
                     placeholder="Enter your full name"
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? 'applicant-name-error' : undefined}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      if (fieldErrors.name) {
+                        setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                      }
+                    }}
                     required
                   />
+                  {fieldErrors.name && (
+                    <p id="applicant-name-error" className="login-field-error">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
               )}
 
               <div className="login-field">
-                <label htmlFor="university-email">College Email</label>
+                <label htmlFor="university-email">
+                  {selectedRole === UserRole.ADMIN && !isApplying ? 'Account Email' : 'College Email'}
+                </label>
                 <input
-                  className="login-input"
+                  className={`login-input${fieldErrors.email ? ' is-invalid' : ''}`}
                   id="university-email"
                   name="email"
                   type="email"
                   autoComplete="username"
-                  placeholder="Enter your college email"
+                  placeholder={
+                    selectedRole === UserRole.ADMIN && !isApplying
+                      ? 'Enter your administrator email'
+                      : 'name@ginirpolytechnic.edu.et'
+                  }
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'university-email-error' : undefined}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                    }
+                  }}
                   required
                 />
+                {fieldErrors.email && (
+                  <p id="university-email-error" className="login-field-error">
+                    {fieldErrors.email}
+                  </p>
+                )}
               </div>
 
               <div className="login-field">
@@ -271,15 +400,23 @@ export default function LoginPage() {
                 </div>
                 <div className="login-input-wrap">
                   <input
-                    className="login-input login-input--with-toggle"
+                    className={`login-input login-input--with-toggle${fieldErrors.password ? ' is-invalid' : ''}`}
                     id="account-password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={isApplying ? 'new-password' : 'current-password'}
                     placeholder={isApplying ? 'Create a password' : 'Enter your password'}
                     value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                    disabled={isSubmitting}
                     minLength={isApplying ? 12 : undefined}
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? 'account-password-error' : undefined}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                    }}
                     required
                   />
                   <button
@@ -287,11 +424,17 @@ export default function LoginPage() {
                     className="login-password-toggle"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
+                    disabled={isSubmitting}
                     onClick={() => setShowPassword((prev) => !prev)}
                   >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
+                {fieldErrors.password && (
+                  <p id="account-password-error" className="login-field-error">
+                    {fieldErrors.password}
+                  </p>
+                )}
               </div>
 
               {isApplying && (
@@ -299,15 +442,25 @@ export default function LoginPage() {
                   <label htmlFor="confirm-password">Confirm password</label>
                   <div className="login-input-wrap">
                     <input
-                      className="login-input login-input--with-toggle"
+                      className={`login-input login-input--with-toggle${fieldErrors.confirmationPassword ? ' is-invalid' : ''}`}
                       id="confirm-password"
                       name="confirmPassword"
                       type={showConfirmPassword ? 'text' : 'password'}
                       autoComplete="new-password"
                       placeholder="Re-enter your password"
                       value={confirmationPassword}
-                      onChange={(event) => setConfirmationPassword(event.target.value)}
+                      disabled={isSubmitting}
                       minLength={12}
+                      aria-invalid={Boolean(fieldErrors.confirmationPassword)}
+                      aria-describedby={
+                        fieldErrors.confirmationPassword ? 'confirm-password-error' : undefined
+                      }
+                      onChange={(event) => {
+                        setConfirmationPassword(event.target.value);
+                        if (fieldErrors.confirmationPassword) {
+                          setFieldErrors((prev) => ({ ...prev, confirmationPassword: undefined }));
+                        }
+                      }}
                       required
                     />
                     <button
@@ -315,22 +468,33 @@ export default function LoginPage() {
                       className="login-password-toggle"
                       aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                       aria-pressed={showConfirmPassword}
+                      disabled={isSubmitting}
                       onClick={() => setShowConfirmPassword((prev) => !prev)}
                     >
                       {showConfirmPassword ? 'Hide' : 'Show'}
                     </button>
                   </div>
+                  {fieldErrors.confirmationPassword && (
+                    <p id="confirm-password-error" className="login-field-error">
+                      {fieldErrors.confirmationPassword}
+                    </p>
+                  )}
                 </div>
               )}
 
               <button className="login-submit" type="submit" disabled={isSubmitting}>
-                {isSubmitting
-                  ? isApplying
-                    ? 'Submitting…'
-                    : 'Signing in…'
-                  : isApplying
-                    ? 'Submit application'
-                    : 'Sign in'}
+                {isSubmitting && <span className="login-spinner" aria-hidden="true" />}
+                <span>
+                  {isSubmitting
+                    ? isApplying
+                      ? 'Submitting application…'
+                      : 'Signing in…'
+                    : isApplying
+                      ? 'Submit application'
+                      : selectedRole === 'auto'
+                        ? 'Sign in'
+                        : `Sign in as ${activeRoleMeta.label}`}
+                </span>
               </button>
             </form>
           )}
@@ -352,7 +516,7 @@ export default function LoginPage() {
             ) : isApplying ? (
               <p className="login-help">
                 Already have an account?{' '}
-                <button type="button" onClick={() => switchMode(false)}>
+                <button type="button" disabled={isSubmitting} onClick={() => switchMode(false)}>
                   Sign in
                 </button>
               </p>
@@ -363,7 +527,7 @@ export default function LoginPage() {
                 </p>
                 <p className="login-help">
                   New student?{' '}
-                  <button type="button" onClick={() => switchMode(true)}>
+                  <button type="button" disabled={isSubmitting} onClick={() => switchMode(true)}>
                     Apply for an account
                   </button>
                 </p>

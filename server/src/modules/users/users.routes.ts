@@ -20,7 +20,7 @@ import {
 const router = Router();
 const newAccountSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  email: z.string().email().max(254).transform((value) => value.toLowerCase()),
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
   password: z.string().min(12).refine(
     (value) => Buffer.byteLength(value, 'utf8') <= 72,
     'Password is too long',

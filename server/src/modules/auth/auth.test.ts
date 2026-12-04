@@ -295,6 +295,88 @@ describe('authentication API', () => {
     expect(await User.countDocuments({})).toBe(0);
   });
 
+  test('authenticates student, teacher, and admin accounts, trims/lowercases email, and enforces role RBAC', async () => {
+    const adminPassword = 'AdminStrongPassword123';
+    const teacherPassword = 'TeacherStrongPassword123';
+    const studentPassword = 'StudentStrongPassword123';
+
+    await createUser('admin@university.edu', { role: 'admin', password: adminPassword });
+    const adminLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: '  Admin@University.Edu  ', password: adminPassword });
+    expect(adminLogin.status).toBe(200);
+    expect(adminLogin.body.data.user.role).toBe('admin');
+
+    const createTeacherRes = await request(app)
+      .post('/api/users/teachers')
+      .set('Authorization', `Bearer ${adminLogin.body.data.accessToken}`)
+      .send({
+        name: 'Teacher One',
+        email: '  Teacher.One@University.Edu ',
+        password: teacherPassword,
+      });
+    expect(createTeacherRes.status).toBe(201);
+
+    const teacherLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'teacher.one@university.edu', password: teacherPassword });
+    expect(teacherLogin.status).toBe(200);
+    expect(teacherLogin.body.data.user.role).toBe('teacher');
+
+    const teacherDeniedAdminRoute = await request(app)
+      .get('/api/users/teachers')
+      .set('Authorization', `Bearer ${teacherLogin.body.data.accessToken}`);
+    expect(teacherDeniedAdminRoute.status).toBe(403);
+
+    const regRes = await request(app)
+      .post('/api/auth/register')
+      .send({
+        name: 'Student One',
+        email: '  Student.One@University.Edu ',
+        password: studentPassword,
+      });
+    expect(regRes.status).toBe(201);
+
+    const approveRes = await request(app)
+      .patch(`/api/users/students/${regRes.body.data.id}/decision`)
+      .set('Authorization', `Bearer ${adminLogin.body.data.accessToken}`)
+      .send({ decision: 'approved' });
+    expect(approveRes.status).toBe(200);
+
+    const studentLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'STUDENT.ONE@UNIVERSITY.EDU', password: studentPassword });
+    expect(studentLogin.status).toBe(200);
+    expect(studentLogin.body.data.user.role).toBe('student');
+
+    const studentDeniedAdmin = await request(app)
+      .get('/api/users/teachers')
+      .set('Authorization', `Bearer ${studentLogin.body.data.accessToken}`);
+    expect(studentDeniedAdmin.status).toBe(403);
+
+    const studentDeniedTeacherRoute = await request(app)
+      .get('/api/academic/my-classes')
+      .set('Authorization', `Bearer ${studentLogin.body.data.accessToken}`);
+    expect(studentDeniedTeacherRoute.status).toBe(403);
+
+    const wrongPassword = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'student.one@university.edu', password: 'WrongPassword123' });
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.body.error.message).toBe('Email or password is incorrect');
+
+    const unknownEmail = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'nobody@university.edu', password: studentPassword });
+    expect(unknownEmail.status).toBe(401);
+    expect(unknownEmail.body.error.message).toBe('Email or password is incorrect');
+
+    const invalidEmail = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'not-an-email', password: studentPassword });
+    expect(invalidEmail.status).toBe(422);
+  });
+
   test('normalizes FRONTEND_URL origins and enforces cross-origin CORS with credentials', async () => {
     expect(
       parseFrontendOrigins('https://online-exam-management-system-ttfs.vercel.app/, http://localhost:5173/'),

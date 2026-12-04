@@ -24,13 +24,22 @@ const passwordSchema = z
   .string()
   .min(12, 'Password must be at least 12 characters')
   .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password is too long');
+const normalizedEmailSchema = z
+  .string()
+  .trim()
+  .email()
+  .max(254)
+  .transform((value) => value.toLowerCase());
 const credentialsSchema = z.object({
-  email: z.string().email().max(254).transform((value) => value.toLowerCase()),
-  password: z.string().min(1).max(72),
+  email: normalizedEmailSchema,
+  password: z
+    .string()
+    .min(1, 'Password is required')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password is too long'),
 }).strict();
 const registrationSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  email: z.string().email().max(254).transform((value) => value.toLowerCase()),
+  email: normalizedEmailSchema,
   password: passwordSchema,
 }).strict();
 const changePasswordSchema = z
