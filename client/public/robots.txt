@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /apply
+Allow: /og-preview.png

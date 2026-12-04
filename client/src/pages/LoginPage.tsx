@@ -199,6 +199,13 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
               A modern digital examination experience designed for students, educators, and college
               administrators.
             </p>
+            <ul className="login-brand-pillars" aria-label="Platform capabilities">
+              <li>Student Portal</li>
+              <li>Online Examination</li>
+              <li>Teacher Dashboard</li>
+              <li>Admin Management</li>
+              <li>Examination Results</li>
+            </ul>
           </div>
 
           <div className="login-brand-footer">

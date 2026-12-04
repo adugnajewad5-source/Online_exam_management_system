@@ -198,6 +198,36 @@
   color: rgba(255, 255, 255, 0.8);
 }
 
+.login-brand-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: var(--space-5, 20px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login-brand-pillars li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(153, 246, 228, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.login-brand-pillars li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-teal-500, #14b8a6);
+}
+
 .login-brand-footer {
   display: flex;
   align-items: center;
