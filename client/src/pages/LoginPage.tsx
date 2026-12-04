@@ -498,12 +498,19 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                 </Link>
               </p>
             ) : (
-              <p className="login-help">
-                New student?{' '}
-                <Link className="login-link" to="/apply">
-                  Apply for Account
-                </Link>
-              </p>
+              <>
+                <p className="login-help">
+                  New student?{' '}
+                  <Link className="login-link" to="/apply">
+                    Apply for Account
+                  </Link>
+                </p>
+                <p className="login-help">
+                  <Link className="login-link" to="/forgot-password">
+                    Forgot password?
+                  </Link>
+                </p>
+              </>
             )}
           </div>
           <p className="login-privacy">

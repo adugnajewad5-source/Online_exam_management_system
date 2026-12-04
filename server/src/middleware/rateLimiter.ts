@@ -133,3 +133,123 @@ export const registrationLimiter = rateLimit({
     res.status(options.statusCode).send(options.message);
   },
 });
+
+/**
+ * IP volumetric limiter for public self-service password recovery requests.
+ * 30 requests per 15 minutes per IP (100 in test mode).
+ */
+export const passwordResetRequestIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many password recovery requests. Please try again later.',
+    },
+  },
+  handler: (_req, res, _next, options) => {
+    auditRateLimiter.recordSuppression('AUTH_IP');
+    void recordAuditEvent({
+      action: AuditAction.SECURITY_RATE_LIMIT_EXCEEDED,
+      category: AuditCategory.SECURITY,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { limiter: 'PASSWORD_RESET_REQUEST_IP', windowSeconds: 900 },
+    }).catch(() => {});
+    res.status(options.statusCode).send(options.message);
+  },
+});
+
+/**
+ * Per-account limiter for self-service password recovery requests.
+ * 5 requests per 15 minutes per normalized email address (50 in test mode).
+ */
+export const passwordResetRequestAccountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 50 : 5,
+  keyGenerator: (req) => normalizeAccountKey(req.body?.email, req.ip || '127.0.0.1'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many recovery attempts for this account. Please try again in 15 minutes.',
+    },
+  },
+  handler: (_req, res, _next, options) => {
+    auditRateLimiter.recordSuppression('AUTH_ACCOUNT');
+    void recordAuditEvent({
+      action: AuditAction.RATE_LIMIT_AUTH_ACCOUNT_EXCEEDED,
+      category: AuditCategory.SECURITY,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { limiter: 'PASSWORD_RESET_ACCOUNT', windowSeconds: 900 },
+    }).catch(() => {});
+    res.status(options.statusCode).send(options.message);
+  },
+});
+
+/**
+ * Token validation and submission limiter for /reset-password endpoints.
+ * 20 attempts per 15 minutes per IP (100 in test mode).
+ */
+export const passwordResetTokenLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many password reset verification attempts. Please try again later.',
+    },
+  },
+  handler: (_req, res, _next, options) => {
+    auditRateLimiter.recordSuppression('AUTH_IP');
+    void recordAuditEvent({
+      action: AuditAction.SECURITY_RATE_LIMIT_EXCEEDED,
+      category: AuditCategory.SECURITY,
+      actor: { type: 'ANONYMOUS', role: 'guest' },
+      details: { limiter: 'PASSWORD_RESET_TOKEN', windowSeconds: 900 },
+    }).catch(() => {});
+    res.status(options.statusCode).send(options.message);
+  },
+});
+
+/**
+ * Admin-initiated password reset limiter.
+ * 30 reset dispatches per 15 minutes per admin account/IP (100 in test mode).
+ */
+export const adminPasswordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 30,
+  keyGenerator: (req) => (req.user?.id ? `admin:${req.user.id}` : `ip:${req.ip || '127.0.0.1'}`),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many password reset requests dispatched. Please wait a few minutes.',
+    },
+  },
+  handler: (req, res, _next, options) => {
+    auditRateLimiter.recordSuppression('GENERAL');
+    void recordAuditEvent({
+      action: AuditAction.SECURITY_RATE_LIMIT_EXCEEDED,
+      category: AuditCategory.SECURITY,
+      actor: {
+        type: req.user?.id ? 'AUTHENTICATED' : 'ANONYMOUS',
+        id: req.user?.id,
+        role: req.user?.role ?? 'admin',
+      },
+      details: { limiter: 'ADMIN_PASSWORD_RESET', windowSeconds: 900 },
+    }).catch(() => {});
+    res.status(options.statusCode).send(options.message);
+  },
+});

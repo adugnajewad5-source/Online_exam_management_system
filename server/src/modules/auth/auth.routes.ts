@@ -6,15 +6,25 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { ApplicationStatus, AuditAction, AuditCategory, NotificationType, ProfilePhotoDto, UserRole, UserStatus } from '@exam-system/shared';
 import { env } from '../../config/env';
-import { conflict, unauthorized, unprocessable } from '../../middleware/errorHandler';
+import { logger } from '../../config/logger';
+import { AppError, conflict, unauthorized, unprocessable } from '../../middleware/errorHandler';
 import {
   authIpLimiter,
   authAccountLimiter,
   registrationLimiter,
+  passwordResetRequestIpLimiter,
+  passwordResetRequestAccountLimiter,
+  passwordResetTokenLimiter,
 } from '../../middleware/rateLimiter';
 import { recordAuditEvent } from '../audit/audit.service';
 import { sendCriticalBulkNotifications } from '../notifications/notifications.service';
+import { isEmailServiceConfigured } from '../../services/email.service';
 import { authenticateToken } from './auth.middleware';
+import {
+  completePasswordReset,
+  issueAndSendPasswordReset,
+  validatePasswordResetToken,
+} from './passwordReset.service';
 import { AuthSession } from './session.model';
 import { User, type UserProfilePhoto } from './user.model';
 import { updateUserProfilePhoto, removeUserProfilePhoto } from '../users/profilePhoto.service';
@@ -46,6 +56,20 @@ const registrationSchema = z.object({
 const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Current password is required').max(72),
+    newPassword: passwordSchema,
+  })
+  .strict();
+const forgotPasswordSchema = z
+  .object({
+    email: normalizedEmailSchema,
+  })
+  .strict();
+const resetPasswordTokenQuerySchema = z.object({
+  token: z.string().trim().min(20, 'Invalid reset token').max(256, 'Invalid reset token'),
+});
+const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(20, 'Invalid reset token').max(256, 'Invalid reset token'),
     newPassword: passwordSchema,
   })
   .strict();
@@ -592,6 +616,81 @@ router.patch('/change-password', authenticateToken, asyncRoute(async (req, res) 
     },
   });
 }));
+
+router.post(
+  '/forgot-password',
+  passwordResetRequestIpLimiter,
+  passwordResetRequestAccountLimiter,
+  asyncRoute(async (req, res) => {
+    const input = forgotPasswordSchema.parse(req.body);
+
+    if (!isEmailServiceConfigured()) {
+      throw new AppError(
+        503,
+        'EMAIL_NOT_CONFIGURED',
+        'Email delivery service is not configured on the backend server. Contact your system administrator.',
+      );
+    }
+
+    const user = await User.findOne({ email: input.email }).select('_id name email role status');
+    if (user && user.role === UserRole.ADMIN && user.status === UserStatus.ACTIVE) {
+      try {
+        await issueAndSendPasswordReset({
+          targetUser: user,
+          initiatedBy: 'self',
+        });
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'EMAIL_NOT_CONFIGURED') {
+          throw err;
+        }
+        logger.error('Admin self-service password reset email delivery failed', {
+          errorName: err instanceof Error ? err.name : 'UnknownError',
+          userId: user.id,
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        message:
+          'If an eligible administrator account exists for that email address, a password reset link has been sent.',
+      },
+    });
+  }),
+);
+
+router.get(
+  '/reset-password/validate',
+  passwordResetTokenLimiter,
+  asyncRoute(async (req, res) => {
+    const query = resetPasswordTokenQuerySchema.parse(req.query);
+    const validation = await validatePasswordResetToken(query.token);
+
+    res.json({
+      success: true,
+      data: validation,
+    });
+  }),
+);
+
+router.post(
+  '/reset-password',
+  passwordResetTokenLimiter,
+  asyncRoute(async (req, res) => {
+    const input = resetPasswordSchema.parse(req.body);
+    await completePasswordReset(input.token, input.newPassword);
+
+    clearRefreshCookie(res);
+
+    res.json({
+      success: true,
+      data: {
+        message: 'Your password has been reset successfully. You can now sign in with your new password.',
+      },
+    });
+  }),
+);
 
 router.post('/profile-photo', authenticateToken, asyncRoute(async (req, res) => {
   if (!req.user || !mongoose.isValidObjectId(req.user.id)) {

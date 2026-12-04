@@ -83,6 +83,17 @@ export const adminAuditSection = {
   endpoint: '/audit',
 } as const;
 
+export const adminUserManagementSection = {
+  key: 'users',
+  label: 'User Management',
+  shortLabel: 'User Management',
+  path: '/admin/users',
+  icon: 'teachers' as const,
+  available: true,
+  description: 'Student and teacher account directory and secure password recovery.',
+  endpoint: '/users/students',
+} as const;
+
 export const adminRegistrationPortalSection = {
   key: 'registration-portal',
   label: 'Student Registration Portal Management',
@@ -96,6 +107,7 @@ export const adminRegistrationPortalSection = {
 
 export const adminAllSections = [
   ...adminSections,
+  adminUserManagementSection,
   adminRegistrationPortalSection,
   adminQuestionBankSection,
   adminAuditSection,
@@ -108,6 +120,7 @@ export function getAdminSection(key?: string): AdminSection | undefined {
 
 export type AdminSection =
   | (typeof adminSections)[number]
+  | typeof adminUserManagementSection
   | typeof adminRegistrationPortalSection
   | typeof adminQuestionBankSection
   | typeof adminAuditSection;

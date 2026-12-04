@@ -15,6 +15,8 @@ import { UserRole } from '@exam-system/shared';
 
 // Lazy-loaded route components for route-level code splitting
 const LoginPage = lazy(() => import('../pages/LoginPage'));
+const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 const AdminDashboardPage = lazy(() => import('../pages/admin/DashboardPage'));
 const TeacherDashboardPage = lazy(() => import('../pages/teacher/DashboardPage'));
@@ -95,6 +97,8 @@ function getBrowserRouter(): ReturnType<typeof createBrowserRouter> {
     browserRouterInstance = createBrowserRouter([
       { path: '/login', element: withSuspense(LoginPage) },
       { path: '/apply', element: <StudentApplicationRoute /> },
+      { path: '/forgot-password', element: withSuspense(ForgotPasswordPage) },
+      { path: '/reset-password', element: withSuspense(ResetPasswordPage) },
       {
         path: '/admin',
         element: (

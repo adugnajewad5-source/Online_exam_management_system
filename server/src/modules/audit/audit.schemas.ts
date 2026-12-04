@@ -43,6 +43,23 @@ export const passwordChangedDetailsSchema = z
   })
   .strict();
 
+export const passwordResetRequestedDetailsSchema = z
+  .object({
+    targetUserId: z.string().regex(objectIdRegex, 'Invalid targetUserId format'),
+    targetRole: z.string().min(1).max(30),
+    initiatedBy: z.enum(['admin', 'self']),
+    adminId: z.string().regex(objectIdRegex, 'Invalid adminId format').optional(),
+  })
+  .strict();
+
+export const passwordResetCompletedDetailsSchema = z
+  .object({
+    userId: z.string().regex(objectIdRegex, 'Invalid userId format'),
+    role: z.string().min(1).max(30),
+    initiatedBy: z.enum(['admin', 'self']),
+  })
+  .strict();
+
 export const studentRegisterDetailsSchema = z
   .object({
     userId: z.string().regex(objectIdRegex, 'Invalid userId format'),
@@ -408,6 +425,8 @@ export const auditActionSchemas: Record<AuditAction, z.ZodTypeAny> = {
   LOGOUT: logoutDetailsSchema,
   TOKEN_REFRESH: tokenRefreshDetailsSchema,
   PASSWORD_CHANGED: passwordChangedDetailsSchema,
+  PASSWORD_RESET_REQUESTED: passwordResetRequestedDetailsSchema,
+  PASSWORD_RESET_COMPLETED: passwordResetCompletedDetailsSchema,
   STUDENT_REGISTER: studentRegisterDetailsSchema,
   STUDENT_REGISTER_FAILED: studentRegisterFailedDetailsSchema,
 

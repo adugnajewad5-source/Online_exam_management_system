@@ -9,6 +9,7 @@ import { logger } from './logger';
 
 import { User } from '../modules/auth/user.model';
 import { AuthSession } from '../modules/auth/session.model';
+import { PasswordResetToken } from '../modules/auth/passwordResetToken.model';
 import { AcademicTerm } from '../modules/academic/academicTerm.model';
 import { Course } from '../modules/academic/course.model';
 import { Class } from '../modules/academic/class.model';
@@ -78,6 +79,7 @@ export async function initializeDatabaseIndexes(): Promise<void> {
   await Promise.all([
     User.init(),
     AuthSession.init(),
+    PasswordResetToken.init(),
     AcademicTerm.init(),
     Course.init(),
     Class.init(),

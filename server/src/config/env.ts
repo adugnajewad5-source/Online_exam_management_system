@@ -80,6 +80,52 @@ const envSchema = z.object({
       }
     }),
   AGENDA_DB_COLLECTION: z.string().default('scheduled_jobs'),
+  EMAIL_PROVIDER: z.enum(['auto', 'resend', 'smtp']).default('auto'),
+  EMAIL_FROM: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().min(3).max(254).optional(),
+  ),
+  RESEND_API_KEY: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().min(1).optional(),
+  ),
+  SMTP_HOST: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().min(1).optional(),
+  ),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z
+    .preprocess((val) => val === true || val === 'true', z.boolean())
+    .default(false),
+  SMTP_USER: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().min(1).optional(),
+  ),
+  SMTP_PASS: z.preprocess(
+    (val) => (typeof val === 'string' && val.length === 0 ? undefined : val),
+    z.string().min(1).optional(),
+  ),
+  PASSWORD_RESET_BASE_URL: z
+    .string()
+    .trim()
+    .default('https://online-exam-management-system-ttfs.vercel.app')
+    .superRefine((value, ctx) => {
+      try {
+        const url = new URL(value);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'PASSWORD_RESET_BASE_URL must use http:// or https://',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'PASSWORD_RESET_BASE_URL must be a valid URL',
+        });
+      }
+    }),
+  PASSWORD_RESET_EXPIRES_MINUTES: z.coerce.number().int().min(15).max(30).default(20),
 });
 
 const parsed = envSchema.safeParse(process.env);

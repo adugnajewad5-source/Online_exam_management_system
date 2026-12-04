@@ -56,6 +56,8 @@ export const AuditAction = {
   LOGOUT: 'LOGOUT',
   TOKEN_REFRESH: 'TOKEN_REFRESH',
   PASSWORD_CHANGED: 'PASSWORD_CHANGED',
+  PASSWORD_RESET_REQUESTED: 'PASSWORD_RESET_REQUESTED',
+  PASSWORD_RESET_COMPLETED: 'PASSWORD_RESET_COMPLETED',
   PROFILE_PHOTO_UPDATED: 'PROFILE_PHOTO_UPDATED',
   PROFILE_PHOTO_REMOVED: 'PROFILE_PHOTO_REMOVED',
   STUDENT_REGISTER_FAILED: 'STUDENT_REGISTER_FAILED',
@@ -87,6 +89,8 @@ export interface ActionCategoryMap {
   LOGOUT: 'AUTH';
   TOKEN_REFRESH: 'AUTH';
   PASSWORD_CHANGED: 'AUTH';
+  PASSWORD_RESET_REQUESTED: 'AUTH';
+  PASSWORD_RESET_COMPLETED: 'AUTH';
   STUDENT_REGISTER: 'AUTH';
   STUDENT_REGISTER_FAILED: 'AUTH';
 
@@ -154,6 +158,8 @@ export const actionCategoryMap: Record<AuditAction, AuditCategory> = {
   LOGOUT: AuditCategory.AUTH,
   TOKEN_REFRESH: AuditCategory.AUTH,
   PASSWORD_CHANGED: AuditCategory.AUTH,
+  PASSWORD_RESET_REQUESTED: AuditCategory.AUTH,
+  PASSWORD_RESET_COMPLETED: AuditCategory.AUTH,
   STUDENT_REGISTER: AuditCategory.AUTH,
   STUDENT_REGISTER_FAILED: AuditCategory.AUTH,
 
@@ -228,6 +234,17 @@ export interface ActionDetailsMap {
   LOGOUT: { userId: string };
   TOKEN_REFRESH: { userId: string };
   PASSWORD_CHANGED: { userId: string; role?: string };
+  PASSWORD_RESET_REQUESTED: {
+    targetUserId: string;
+    targetRole: string;
+    initiatedBy: 'admin' | 'self';
+    adminId?: string | undefined;
+  };
+  PASSWORD_RESET_COMPLETED: {
+    userId: string;
+    role: string;
+    initiatedBy: 'admin' | 'self';
+  };
   STUDENT_REGISTER: { userId: string };
   STUDENT_REGISTER_FAILED: { reason: string };
 

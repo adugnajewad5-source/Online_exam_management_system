@@ -13,6 +13,11 @@ export interface ApplicationFieldErrors {
   confirmationPassword?: string;
 }
 
+export interface ResetPasswordFieldErrors {
+  newPassword?: string;
+  confirmNewPassword?: string;
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function utf8ByteLength(value: string): number {
@@ -86,6 +91,29 @@ export function validateApplicationFields(input: {
     errors.confirmationPassword = 'Confirm your password.';
   } else if (input.password !== input.confirmationPassword) {
     errors.confirmationPassword = 'The passwords do not match.';
+  }
+
+  return errors;
+}
+
+export function validateResetPasswordFields(input: {
+  newPassword: string;
+  confirmNewPassword: string;
+}): ResetPasswordFieldErrors {
+  const errors: ResetPasswordFieldErrors = {};
+
+  if (!input.newPassword) {
+    errors.newPassword = 'Enter a new password.';
+  } else if (input.newPassword.length < 12) {
+    errors.newPassword = 'New password must be at least 12 characters.';
+  } else if (utf8ByteLength(input.newPassword) > 72) {
+    errors.newPassword = 'New password must be 72 bytes or fewer.';
+  }
+
+  if (!input.confirmNewPassword) {
+    errors.confirmNewPassword = 'Confirm your new password.';
+  } else if (input.newPassword !== input.confirmNewPassword) {
+    errors.confirmNewPassword = 'The passwords do not match.';
   }
 
   return errors;

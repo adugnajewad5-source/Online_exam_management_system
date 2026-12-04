@@ -109,3 +109,49 @@ export interface StudentApplicationsResponseDto {
   };
 }
 
+/** Student user directory item returned for Admin User Management */
+export interface AdminStudentAccountDto {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  applicationStatus?: string | undefined;
+  studentFid?: string | undefined;
+  profilePhoto?: ProfilePhotoSummaryDto | undefined;
+  createdAt: string;
+}
+
+/** Request payload for Admin-initiated password reset */
+export interface AdminResetPasswordRequestDto {
+  confirmedIdentity: true;
+  verifiedEmail: string;
+  verificationMethod: 'student_fid_and_email' | 'institutional_email_and_id' | 'in_person_id_verified';
+}
+
+/** Response returned when Admin initiates a password reset email */
+export interface AdminResetPasswordResponseDto {
+  targetUserId: string;
+  targetRole: string;
+  expiresAt: string;
+  emailSent: true;
+  message: string;
+}
+
+/** Response returned when validating a public password reset token */
+export interface PasswordResetValidationDto {
+  valid: true;
+  expiresAt: string;
+  role: string;
+  maskedEmail: string;
+}
+
+/** Public response for self-service forgot-password requests */
+export interface ForgotPasswordResponseDto {
+  message: string;
+}
+
+/** Public response after resetting password with a valid token */
+export interface ResetPasswordResponseDto {
+  message: string;
+}
+

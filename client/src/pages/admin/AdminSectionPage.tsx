@@ -13,6 +13,7 @@ import { AdminExamsSection } from './exams/AdminExamsSection';
 import { AdminQuestionBankSection } from './questionBank/AdminQuestionBankSection';
 import { AdminResultsSection } from './results/AdminResultsSection';
 import { StudentRegistrationPortalSection } from './portal/StudentRegistrationPortalSection';
+import { UserManagementSection } from './users/UserManagementSection';
 
 type ApplicationFilterStatus = 'all' | 'pending' | 'approved' | 'rejected';
 
@@ -176,7 +177,9 @@ export default function AdminSectionPage() {
                 {section.available
                   ? section.key === 'applications'
                     ? 'Submitted student applications, review status, and assigned FIDs.'
-                    : section.key === 'registration-portal'
+                    : section.key === 'users'
+                      ? 'Search student and teacher accounts and issue secure single-use password reset links.'
+                      : section.key === 'registration-portal'
                       ? 'Configure whether new students can submit registration applications.'
                       : section.key === 'teachers'
                       ? 'Teacher directory and account management from the user service.'
@@ -228,6 +231,7 @@ export default function AdminSectionPage() {
           />
         )}
 
+        {section.key === 'users' && <UserManagementSection />}
         {section.key === 'registration-portal' && <StudentRegistrationPortalSection />}
         {section.key === 'teachers' && <TeacherManagementSection />}
         {section.key === 'courses' && <AcademicManagementSection />}

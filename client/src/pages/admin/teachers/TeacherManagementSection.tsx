@@ -7,6 +7,10 @@ import { apiClient } from '../../../lib/axios';
 import { CreateTeacherModal } from './CreateTeacherModal';
 import { TeacherStatusModal } from './TeacherStatusModal';
 import {
+  AdminPasswordResetModal,
+  type PasswordResetTargetUser,
+} from '../users/AdminPasswordResetModal';
+import {
   filterTeachers,
   formatTeacherDate,
   getStatusBadgeClass,
@@ -18,6 +22,7 @@ export function TeacherManagementSection() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<TeacherSummaryDto | null>(null);
+  const [resetTarget, setResetTarget] = useState<PasswordResetTargetUser | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -183,6 +188,24 @@ export function TeacherManagementSection() {
                       >
                         Change Status
                       </button>
+                      <button
+                        type="button"
+                        className="admin-btn-action admin-btn-action--edit"
+                        disabled={teacher.status !== 'active'}
+                        onClick={() => {
+                          setFeedback(null);
+                          setResetTarget({
+                            id: teacher.id,
+                            name: teacher.name,
+                            email: teacher.email,
+                            role: 'teacher',
+                            status: teacher.status,
+                          });
+                        }}
+                        aria-label={`Reset password for ${teacher.name}`}
+                      >
+                        Reset Password
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -211,6 +234,18 @@ export function TeacherManagementSection() {
           setFeedback({
             type: 'success',
             message: `Status for "${teacherName}" updated to ${getStatusLabel(newStatus)}.`,
+          });
+        }}
+      />
+
+      <AdminPasswordResetModal
+        target={resetTarget}
+        isOpen={Boolean(resetTarget)}
+        onClose={() => setResetTarget(null)}
+        onSuccess={(message) => {
+          setFeedback({
+            type: 'success',
+            message,
           });
         }}
       />

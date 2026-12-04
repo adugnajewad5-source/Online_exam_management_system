@@ -4,8 +4,10 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { ApplicationStatus, AuditAction, AuditCategory, NotificationType, UserRole, UserStatus } from '@exam-system/shared';
 import { env } from '../../config/env';
-import { conflict, notFound, unprocessable } from '../../middleware/errorHandler';
+import { conflict, forbidden, notFound, unprocessable } from '../../middleware/errorHandler';
+import { adminPasswordResetLimiter } from '../../middleware/rateLimiter';
 import { authenticateToken, requireRole } from '../auth/auth.middleware';
+import { issueAndSendPasswordReset } from '../auth/passwordReset.service';
 import { recordAuditEvent } from '../audit/audit.service';
 import { sendCriticalNotification } from '../notifications/notifications.service';
 import { AuthSession } from '../auth/session.model';
@@ -55,6 +57,32 @@ const studentApplicationsQuerySchema = z.object({
     ])
     .default('all'),
 });
+const studentDirectoryQuerySchema = z.object({
+  search: z.string().trim().max(120).optional().default(''),
+  status: z
+    .enum(['all', UserStatus.ACTIVE, UserStatus.LOCKED, UserStatus.DEACTIVATED])
+    .default('all'),
+});
+const adminResetPasswordSchema = z
+  .object({
+    confirmedIdentity: z.literal(true),
+    verifiedEmail: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((value) => value.toLowerCase()),
+    verificationMethod: z.enum([
+      'student_fid_and_email',
+      'institutional_email_and_id',
+      'in_person_id_verified',
+    ]),
+  })
+  .strict();
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function assertUniversityEmail(email: string): void {
   const domain = env.UNIVERSITY_EMAIL_DOMAIN.toLowerCase();
@@ -92,6 +120,112 @@ router.patch('/registration-portal', asyncRoute(async (req, res) => {
       : 'Student registration portal is now CLOSED. New student registration is disabled.',
   });
 }));
+
+router.get('/students', asyncRoute(async (req, res) => {
+  const { search, status } = studentDirectoryQuerySchema.parse(req.query);
+  const filter: Record<string, unknown> = {
+    role: UserRole.STUDENT,
+    applicationStatus: ApplicationStatus.APPROVED,
+  };
+
+  if (status !== 'all') {
+    filter.status = status;
+  }
+
+  if (search) {
+    const escapedSearch = escapeRegex(search);
+    filter.$or = [
+      { name: { $regex: escapedSearch, $options: 'i' } },
+      { email: { $regex: escapedSearch, $options: 'i' } },
+      { studentFid: { $regex: escapedSearch, $options: 'i' } },
+    ];
+  }
+
+  const students = await User.find(filter)
+    .select('_id name email status applicationStatus studentFid profilePhoto.url createdAt')
+    .sort({ name: 1, createdAt: -1 })
+    .limit(200);
+
+  res.json({
+    success: true,
+    data: {
+      items: students.map((student) => ({
+        id: student.id,
+        name: student.name,
+        email: student.email,
+        status: student.status,
+        applicationStatus: student.applicationStatus,
+        ...(student.studentFid ? { studentFid: student.studentFid } : {}),
+        ...(student.profilePhoto?.url
+          ? { profilePhoto: { url: student.profilePhoto.url } }
+          : {}),
+        createdAt: student.createdAt,
+      })),
+    },
+  });
+}));
+
+router.post(
+  '/accounts/:id/password-reset',
+  adminPasswordResetLimiter,
+  asyncRoute(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw notFound('User account');
+    }
+
+    const input = adminResetPasswordSchema.parse(req.body);
+    const targetUser = await User.findById(req.params.id).select(
+      '_id name email role status applicationStatus studentFid',
+    );
+
+    if (!targetUser) {
+      throw notFound('User account');
+    }
+
+    if (targetUser.role === UserRole.ADMIN) {
+      throw forbidden(
+        'Administrator accounts cannot be reset by another administrator. Use self-service password recovery instead.',
+      );
+    }
+
+    if (targetUser.role !== UserRole.STUDENT && targetUser.role !== UserRole.TEACHER) {
+      throw forbidden('Password reset is not supported for this account role.');
+    }
+
+    if (input.verifiedEmail !== targetUser.email.toLowerCase()) {
+      throw unprocessable('Confirmed email address does not match the selected account.');
+    }
+
+    if (targetUser.status !== UserStatus.ACTIVE) {
+      throw conflict('Account must be active before issuing a password reset link.');
+    }
+
+    if (
+      targetUser.role === UserRole.STUDENT &&
+      targetUser.applicationStatus !== ApplicationStatus.APPROVED
+    ) {
+      throw conflict('Student application must be approved before issuing a password reset link.');
+    }
+
+    const { expiresAt } = await issueAndSendPasswordReset({
+      targetUser,
+      initiatedBy: 'admin',
+      adminId: req.user!.id,
+      verificationMethod: input.verificationMethod,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        targetUserId: targetUser.id,
+        targetRole: targetUser.role,
+        expiresAt: expiresAt.toISOString(),
+        emailSent: true,
+        message: `A single-use password reset link was sent to ${targetUser.email}.`,
+      },
+    });
+  }),
+);
 
 router.get('/students/applications', asyncRoute(async (req, res) => {
   const { status } = studentApplicationsQuerySchema.parse(req.query);
