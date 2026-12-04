@@ -19,11 +19,8 @@ vi.mock('../../store/authStore', () => ({
 
 import LoginPage from '../LoginPage';
 import {
-  ROLE_PORTAL_OPTIONS,
   extractAuthErrorMessage,
   getDashboardPathForRole,
-  getRoleDisplayName,
-  getRolePortalMeta,
   validateApplicationFields,
   validateSignInFields,
 } from '../login.utils';
@@ -61,25 +58,10 @@ describe('LoginPage and login utilities', () => {
     vi.clearAllMocks();
   });
 
-  it('maps each role to its dedicated dashboard path and display label', () => {
+  it('maps each role to its dedicated dashboard path', () => {
     expect(getDashboardPathForRole(UserRole.STUDENT)).toBe('/student');
     expect(getDashboardPathForRole(UserRole.TEACHER)).toBe('/teacher');
     expect(getDashboardPathForRole(UserRole.ADMIN)).toBe('/admin');
-
-    expect(getRoleDisplayName(UserRole.STUDENT)).toBe('Student');
-    expect(getRoleDisplayName(UserRole.TEACHER)).toBe('Teacher');
-    expect(getRoleDisplayName(UserRole.ADMIN)).toBe('Admin');
-  });
-
-  it('provides portal metadata for Auto, Student, Teacher, and Admin selections', () => {
-    expect(ROLE_PORTAL_OPTIONS.map((item) => item.value)).toEqual([
-      'auto',
-      UserRole.STUDENT,
-      UserRole.TEACHER,
-      UserRole.ADMIN,
-    ]);
-    expect(getRolePortalMeta(UserRole.TEACHER).label).toBe('Teacher');
-    expect(getRolePortalMeta('auto').label).toBe('Auto');
   });
 
   it('validates sign-in fields with trimmed email and 72-byte password boundary', () => {
@@ -157,7 +139,7 @@ describe('LoginPage and login utilities', () => {
     expect(extractAuthErrorMessage(makeAxiosError(undefined), false)).toContain('Unable to reach');
   });
 
-  it('renders role selector, email/password fields, and show/hide password control', () => {
+  it('renders a simplified shared sign-in form without duplicate controls or role-selection clutter', () => {
     const qc = createTestQueryClient();
     const html = ReactDOMServer.renderToString(
       <QueryClientProvider client={qc}>
@@ -168,14 +150,17 @@ describe('LoginPage and login utilities', () => {
     );
 
     expect(html).toContain('Ginir Polytechnic College');
-    expect(html).toContain('Portal role');
-    expect(html).toContain('Auto');
-    expect(html).toContain('Student');
-    expect(html).toContain('Teacher');
-    expect(html).toContain('Admin');
-    expect(html).toContain('College Email');
+    expect(html).toContain('Email');
     expect(html).toContain('Show password');
-    expect(html).toContain('Apply for an account');
+    expect(html).toContain('>Sign In<');
+    expect(html).toContain('href="/apply"');
+    expect(html).toContain('Apply for Account');
+
+    // Confirm duplicate tabs and unnecessary role-selector clutter are gone
+    expect(html).not.toContain('Portal role');
+    expect(html).not.toContain('Auto-detect');
+    expect(html).not.toContain('Student application');
+    expect(html.match(/Apply for Account/g)).toHaveLength(1);
   });
 
   it('hides student application form and shows professional closed notice when portal is CLOSED', () => {
@@ -187,7 +172,7 @@ describe('LoginPage and login utilities', () => {
 
     const html = ReactDOMServer.renderToString(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/login']}>
+        <MemoryRouter initialEntries={['/apply']}>
           <LoginPage initialMode="apply" />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -195,6 +180,8 @@ describe('LoginPage and login utilities', () => {
 
     expect(html).toContain('CLOSED — New student registration is disabled.');
     expect(html).toContain('Student Registration Portal Is Closed');
+    expect(html).toContain('href="/login"');
+    expect(html).toContain('Back to Sign In');
     expect(html).not.toContain('Submit application');
   });
 
@@ -207,7 +194,7 @@ describe('LoginPage and login utilities', () => {
 
     const html = ReactDOMServer.renderToString(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/login']}>
+        <MemoryRouter initialEntries={['/apply']}>
           <LoginPage initialMode="apply" />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -217,16 +204,21 @@ describe('LoginPage and login utilities', () => {
     expect(html).toContain('applicant-name');
     expect(html).toContain('confirm-password');
     expect(html).toContain('Submit application');
+    expect(html).toContain('Back to Sign In');
   });
 
-  it('redirects already authenticated users away from /login to their role dashboard', () => {
+  it.each([
+    [UserRole.ADMIN, '/admin'],
+    [UserRole.TEACHER, '/teacher'],
+    [UserRole.STUDENT, '/student'],
+  ])('redirects already authenticated %s users away from /login to %s', (role, dashboardPath) => {
     authStoreMock.isAuthenticated = true;
     authStoreMock.accessToken = 'jwt-token';
     authStoreMock.user = {
-      id: 'teacher-1',
-      name: 'Teacher One',
-      email: 'teacher@ginirpolytechnic.edu.et',
-      role: UserRole.TEACHER,
+      id: `${role}-1`,
+      name: `Authenticated ${role}`,
+      email: `${role}@ginirpolytechnic.edu.et`,
+      role,
       tokenVersion: 1,
     };
 
@@ -236,13 +228,13 @@ describe('LoginPage and login utilities', () => {
         <MemoryRouter initialEntries={['/login']}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/teacher" element={<div>Teacher Workspace</div>} />
+            <Route path={dashboardPath} element={<div>Workspace</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(html).not.toContain('Welcome back');
-    expect(html).not.toContain('Sign in');
+    expect(html).not.toContain('Enter your institutional email');
+    expect(html).not.toContain('Apply for Account');
   });
 });

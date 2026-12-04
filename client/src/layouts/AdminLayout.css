@@ -1240,11 +1240,6 @@
   background: #ffffff;
 }
 
-.admin-portal-card--embedded {
-  margin-bottom: 20px;
-  background: #f8fafc;
-}
-
 .admin-portal-card__header {
   display: flex;
   flex-wrap: wrap;

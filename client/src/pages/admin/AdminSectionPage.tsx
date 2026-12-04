@@ -213,10 +213,6 @@ export default function AdminSectionPage() {
         {section.key === 'question-bank' && <AdminQuestionBankSection />}
         {(section.key === 'results' || section.key === 'grading') && <AdminResultsSection />}
 
-        {section.key === 'applications' && (
-          <StudentRegistrationPortalSection embedded />
-        )}
-
         {section.key === 'applications' && applications.isPending && (
           <ContentState
             kind="loading"

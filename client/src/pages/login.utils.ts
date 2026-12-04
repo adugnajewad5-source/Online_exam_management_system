@@ -1,37 +1,6 @@
 import axios from 'axios';
 import { UserRole } from '@exam-system/shared';
 
-export type LoginRoleSelection = 'auto' | UserRole;
-
-export interface RolePortalMeta {
-  value: LoginRoleSelection;
-  label: string;
-  helper: string;
-}
-
-export const ROLE_PORTAL_OPTIONS: readonly RolePortalMeta[] = [
-  {
-    value: 'auto',
-    label: 'Auto',
-    helper: 'Automatically routes Student, Teacher, and Admin accounts to their workspace.',
-  },
-  {
-    value: UserRole.STUDENT,
-    label: 'Student',
-    helper: 'Use your approved institutional email address to access exams and results.',
-  },
-  {
-    value: UserRole.TEACHER,
-    label: 'Teacher',
-    helper: 'Use your instructor credentials created by the college administrator.',
-  },
-  {
-    value: UserRole.ADMIN,
-    label: 'Admin',
-    helper: 'Use your system administrator email and password to manage the portal.',
-  },
-] as const;
-
 export interface LoginFieldErrors {
   email?: string;
   password?: string;
@@ -59,24 +28,6 @@ export function getDashboardPathForRole(role: UserRole): string {
     case UserRole.STUDENT:
       return '/student';
   }
-}
-
-export function getRoleDisplayName(role: UserRole): string {
-  switch (role) {
-    case UserRole.ADMIN:
-      return 'Admin';
-    case UserRole.TEACHER:
-      return 'Teacher';
-    case UserRole.STUDENT:
-      return 'Student';
-  }
-}
-
-export function getRolePortalMeta(selection: LoginRoleSelection): RolePortalMeta {
-  return (
-    ROLE_PORTAL_OPTIONS.find((option) => option.value === selection) ??
-    ROLE_PORTAL_OPTIONS[0]!
-  );
 }
 
 export function validateSignInFields(input: {
@@ -144,7 +95,9 @@ function extractFirstValidationDetail(details: unknown): string | undefined {
   if (typeof details !== 'object' || details === null) return undefined;
   for (const value of Object.values(details)) {
     if (Array.isArray(value)) {
-      const first = value.find((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      const first = value.find(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      );
       if (first) return first;
     }
   }

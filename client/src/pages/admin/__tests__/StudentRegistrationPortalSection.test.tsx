@@ -45,7 +45,7 @@ describe('StudentRegistrationPortalSection', () => {
     expect(html).toContain('Save Changes');
   });
 
-  it('renders CLOSED portal state clearly in embedded mode inside Applications', () => {
+  it('renders CLOSED portal state clearly', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(['admin', 'registration-portal'], {
       isOpen: false,
@@ -55,17 +55,16 @@ describe('StudentRegistrationPortalSection', () => {
     const html = ReactDOMServer.renderToString(
       <QueryClientProvider client={qc}>
         <MemoryRouter>
-          <StudentRegistrationPortalSection embedded />
+          <StudentRegistrationPortalSection />
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(html).toContain('admin-portal-card--embedded');
     expect(html).toContain('CLOSED — New student registration is disabled.');
     expect(html).toContain('Save Changes');
   });
 
-  it('uses admin portal API helpers', () => {
+  it('exposes public and admin portal API helpers', () => {
     expect(typeof portalApi.fetchAdminRegistrationPortalStatus).toBe('function');
     expect(typeof portalApi.updateAdminRegistrationPortalStatus).toBe('function');
     expect(typeof portalApi.fetchPublicRegistrationPortalStatus).toBe('function');

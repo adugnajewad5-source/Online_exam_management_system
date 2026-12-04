@@ -57,6 +57,14 @@ function withSuspense(Component: ComponentType) {
   );
 }
 
+function StudentApplicationRoute() {
+  return (
+    <Suspense fallback={<PageLoadingFallback />}>
+      <LoginPage initialMode="apply" />
+    </Suspense>
+  );
+}
+
 // ── Route guards ─────────────────────────────────────────────────────────────
 
 export function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -86,6 +94,7 @@ function getBrowserRouter(): ReturnType<typeof createBrowserRouter> {
   if (!browserRouterInstance) {
     browserRouterInstance = createBrowserRouter([
       { path: '/login', element: withSuspense(LoginPage) },
+      { path: '/apply', element: <StudentApplicationRoute /> },
       {
         path: '/admin',
         element: (

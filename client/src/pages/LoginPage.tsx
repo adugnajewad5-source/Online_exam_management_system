@@ -1,5 +1,5 @@
-import { FormEvent, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import type { ApiSuccess, ProfilePhotoDto } from '@exam-system/shared';
@@ -9,16 +9,12 @@ import { queryClient } from '../lib/queryClient';
 import { fetchPublicRegistrationPortalStatus } from '../lib/registrationPortalApi';
 import { useAuthStore } from '../store/authStore';
 import {
-  ROLE_PORTAL_OPTIONS,
   extractAuthErrorMessage,
   getDashboardPathForRole,
-  getRoleDisplayName,
-  getRolePortalMeta,
   validateApplicationFields,
   validateSignInFields,
   type ApplicationFieldErrors,
   type LoginFieldErrors,
-  type LoginRoleSelection,
 } from './login.utils';
 import './LoginPage.css';
 
@@ -44,7 +40,7 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const currentUser = useAuthStore((state) => state.user);
 
-  const [selectedRole, setSelectedRole] = useState<LoginRoleSelection>('auto');
+  const isApplying = initialMode === 'apply';
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -54,10 +50,17 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors & ApplicationFieldErrors>({});
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isApplying, setIsApplying] = useState(initialMode === 'apply');
   const [applicationSubmitted, setApplicationSubmitted] = useState(false);
 
   const submitLockRef = useRef(false);
+
+  useEffect(() => {
+    setError('');
+    setFieldErrors({});
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    setApplicationSubmitted(false);
+  }, [initialMode]);
 
   const portalStatusQuery = useQuery({
     queryKey: ['registration-portal-status'],
@@ -71,32 +74,12 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
     return <Navigate to={getDashboardPathForRole(currentUser.role)} replace />;
   }
 
-  const activeRoleMeta = getRolePortalMeta(selectedRole);
-
-  function clearFeedback() {
-    setError('');
-    setFieldErrors({});
-  }
-
-  function switchMode(applyMode: boolean) {
-    if (submitLockRef.current) return;
-    setIsApplying(applyMode);
-    clearFeedback();
-    setShowPassword(false);
-    setShowConfirmPassword(false);
-  }
-
-  function handleRoleChange(role: LoginRoleSelection) {
-    if (submitLockRef.current) return;
-    setSelectedRole(role);
-    setError('');
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitLockRef.current) return;
 
-    clearFeedback();
+    setError('');
+    setFieldErrors({});
 
     const trimmedEmail = email.trim();
     const trimmedName = name.trim();
@@ -159,22 +142,6 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
         password,
       });
 
-      if (selectedRole !== 'auto' && data.data.user.role !== selectedRole) {
-        await apiClient
-          .post(
-            '/auth/logout',
-            {},
-            { headers: { Authorization: `Bearer ${data.data.accessToken}` } },
-          )
-          .catch(() => {});
-        const actualRoleLabel = getRoleDisplayName(data.data.user.role);
-        const chosenRoleLabel = getRoleDisplayName(selectedRole);
-        setError(
-          `This account is registered as ${actualRoleLabel}, not ${chosenRoleLabel}. Select ${actualRoleLabel} or Auto to sign in.`,
-        );
-        return;
-      }
-
       queryClient.clear();
       if (!setAuth(data.data.accessToken, data.data.user)) {
         throw new Error('The server returned an invalid session. Please try again.');
@@ -206,7 +173,10 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
 
   return (
     <main className="login-page">
-      <section className="login-shell" aria-label="Ginir Polytechnic College examination system sign in">
+      <section
+        className="login-shell"
+        aria-label="Ginir Polytechnic College examination system sign in"
+      >
         <aside className="login-brand-panel">
           <div className="login-brand-top">
             <div className="login-monogram" aria-hidden="true">
@@ -255,83 +225,22 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
         </aside>
 
         <div className="login-content">
-          {!applicationSubmitted && (
-            <div className="login-mode-tabs" role="tablist" aria-label="Account access mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!isApplying}
-                className={`login-mode-tab${!isApplying ? ' is-active' : ''}`}
-                disabled={isSubmitting}
-                onClick={() => switchMode(false)}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={isApplying}
-                className={`login-mode-tab${isApplying ? ' is-active' : ''}`}
-                disabled={isSubmitting}
-                onClick={() => switchMode(true)}
-              >
-                Student application
-              </button>
-            </div>
-          )}
-
           <header className="login-content-header">
             <h2>
               {applicationSubmitted
                 ? 'Application received'
                 : isApplying
-                  ? 'Student application'
-                  : 'Welcome back'}
+                  ? 'Apply for Account'
+                  : 'Sign In'}
             </h2>
             <p>
               {applicationSubmitted
                 ? 'Your account is pending administrator approval.'
                 : isApplying
                   ? 'Submit your details to request student portal access.'
-                  : 'Sign in with your institutional credentials to open your workspace.'}
+                  : 'Enter your institutional email and password to access your dashboard.'}
             </p>
           </header>
-
-          {!applicationSubmitted && !isApplying && (
-            <div className="login-role-section">
-              <div className="login-role-header">
-                <span className="login-role-label" id="login-role-label">
-                  Portal role
-                </span>
-                <span className="login-field-hint">
-                  {selectedRole === 'auto' ? 'Auto-detect enabled' : `${activeRoleMeta.label} portal`}
-                </span>
-              </div>
-              <div
-                className="login-role-grid"
-                role="radiogroup"
-                aria-labelledby="login-role-label"
-              >
-                {ROLE_PORTAL_OPTIONS.map((option) => {
-                  const isSelected = selectedRole === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      className={`login-role-pill${isSelected ? ' is-selected' : ''}`}
-                      disabled={isSubmitting}
-                      onClick={() => handleRoleChange(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="login-role-helper">{activeRoleMeta.helper}</p>
-            </div>
-          )}
 
           {error && (
             <div className="login-alert login-alert--error" role="alert">
@@ -361,7 +270,13 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                 aria-hidden="true"
               >
                 <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.6" />
-                <path d="m7 10.2 2 2 4-4.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="m7 10.2 2 2 4-4.2"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
               <span>
                 Your application is pending. You cannot sign in until an administrator approves it.
@@ -399,13 +314,6 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                 college administrator or check back later. Existing approved students can continue
                 signing in.
               </p>
-              <button
-                type="button"
-                className="login-portal-action"
-                onClick={() => switchMode(false)}
-              >
-                Return to sign in
-              </button>
             </div>
           ) : (
             <form className="login-form" noValidate aria-busy={isSubmitting} onSubmit={handleSubmit}>
@@ -416,6 +324,7 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                   </span>
                 </div>
               )}
+
               {isApplying && (
                 <div className="login-field">
                   <label htmlFor="applicant-name">Full name</label>
@@ -447,20 +356,14 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
               )}
 
               <div className="login-field">
-                <label htmlFor="university-email">
-                  {selectedRole === UserRole.ADMIN && !isApplying ? 'Account Email' : 'College Email'}
-                </label>
+                <label htmlFor="university-email">Email</label>
                 <input
                   className={`login-input${fieldErrors.email ? ' is-invalid' : ''}`}
                   id="university-email"
                   name="email"
                   type="email"
                   autoComplete="username"
-                  placeholder={
-                    selectedRole === UserRole.ADMIN && !isApplying
-                      ? 'Enter your administrator email'
-                      : 'name@ginirpolytechnic.edu.et'
-                  }
+                  placeholder="name@ginirpolytechnic.edu.et"
                   value={email}
                   disabled={isSubmitting}
                   aria-invalid={Boolean(fieldErrors.email)}
@@ -483,9 +386,7 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
               <div className="login-field">
                 <div className="login-password-row">
                   <label htmlFor="account-password">Password</label>
-                  <span className="login-field-hint">
-                    {isApplying ? 'At least 12 characters' : 'Authorized college account'}
-                  </span>
+                  {isApplying && <span className="login-field-hint">At least 12 characters</span>}
                 </div>
                 <div className="login-input-wrap">
                   <input
@@ -555,7 +456,9 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                     <button
                       type="button"
                       className="login-password-toggle"
-                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      aria-label={
+                        showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                      }
                       aria-pressed={showConfirmPassword}
                       disabled={isSubmitting}
                       onClick={() => setShowConfirmPassword((prev) => !prev)}
@@ -580,9 +483,7 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
                       : 'Signing in…'
                     : isApplying
                       ? 'Submit application'
-                      : selectedRole === 'auto'
-                        ? 'Sign in'
-                        : `Sign in as ${activeRoleMeta.label}`}
+                      : 'Sign In'}
                 </span>
               </button>
             </form>
@@ -590,37 +491,19 @@ export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {
 
           <div className="login-separator" />
           <div className="login-footer-links">
-            {applicationSubmitted ? (
+            {isApplying ? (
               <p className="login-help">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApplicationSubmitted(false);
-                    switchMode(false);
-                  }}
-                >
-                  Return to sign in
-                </button>
-              </p>
-            ) : isApplying ? (
-              <p className="login-help">
-                Already have an account?{' '}
-                <button type="button" disabled={isSubmitting} onClick={() => switchMode(false)}>
-                  Sign in
-                </button>
+                <Link className="login-link" to="/login">
+                  Back to Sign In
+                </Link>
               </p>
             ) : (
-              <>
-                <p className="login-help">
-                  Need access? <strong>Contact your college administrator.</strong>
-                </p>
-                <p className="login-help">
-                  New student?{' '}
-                  <button type="button" disabled={isSubmitting} onClick={() => switchMode(true)}>
-                    Apply for an account
-                  </button>
-                </p>
-              </>
+              <p className="login-help">
+                New student?{' '}
+                <Link className="login-link" to="/apply">
+                  Apply for Account
+                </Link>
+              </p>
             )}
           </div>
           <p className="login-privacy">

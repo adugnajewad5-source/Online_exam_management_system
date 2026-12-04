@@ -237,116 +237,8 @@
   background: var(--color-surface, #ffffff);
 }
 
-.login-mode-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-1, 4px);
-  padding: var(--space-1, 4px);
-  margin-bottom: var(--space-6, 24px);
-  border-radius: var(--radius-md, 12px);
-  border: 1px solid var(--color-border, #e2e8f0);
-  background: var(--color-surface-subtle, #f8fafc);
-}
-
-.login-mode-tab {
-  min-height: 38px;
-  padding: var(--space-2, 8px) var(--space-3, 12px);
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--color-muted, #64748b);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.login-mode-tab:hover:not(.is-active) {
-  color: var(--color-ink, #0f2447);
-}
-
-.login-mode-tab.is-active {
-  background: var(--color-surface, #ffffff);
-  border-color: var(--color-border, #e2e8f0);
-  color: var(--color-navy-900, #0f2447);
-  box-shadow: var(--shadow-xs);
-}
-
-.login-mode-tab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 .login-content-header {
-  margin-bottom: var(--space-5, 20px);
-}
-
-.login-role-section {
-  margin-bottom: var(--space-5, 20px);
-}
-
-.login-role-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2, 8px);
-  margin-bottom: 8px;
-}
-
-.login-role-label {
-  color: var(--color-ink-secondary, #334155);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.login-role-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.login-role-pill {
-  min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid var(--color-border-strong, #cbd5e1);
-  border-radius: 9px;
-  background: var(--color-surface, #ffffff);
-  color: var(--color-ink-secondary, #334155);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.login-role-pill:hover:not(.is-selected):not(:disabled) {
-  border-color: var(--color-teal-600, #0d9488);
-  color: var(--color-navy-900, #0f2447);
-}
-
-.login-role-pill.is-selected {
-  border-color: var(--color-teal-600, #0d9488);
-  background: var(--color-teal-soft, #f0fdfa);
-  color: var(--color-teal-700, #0f766e);
-  box-shadow: var(--shadow-xs);
-}
-
-.login-role-pill:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.login-role-pill:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.login-role-helper {
-  margin: 8px 0 0;
-  color: var(--color-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.45;
+  margin-bottom: var(--space-6, 24px);
 }
 
 .login-content-header h2 {
@@ -575,23 +467,19 @@
   font-weight: 600;
 }
 
-.login-help button {
-  padding: 0;
-  border: 0;
-  background: none;
+.login-help a.login-link {
   color: var(--color-teal-700, #0f766e);
-  font: inherit;
   font-weight: 700;
-  cursor: pointer;
+  text-decoration: none;
   transition: color var(--transition-fast);
 }
 
-.login-help button:hover {
+.login-help a.login-link:hover {
   color: var(--color-navy-900, #0f2447);
   text-decoration: underline;
 }
 
-.login-help button:focus-visible {
+.login-help a.login-link:focus-visible {
   outline: 2px solid var(--color-teal-600, #0d9488);
   outline-offset: 3px;
   border-radius: 4px;
@@ -678,10 +566,6 @@
   .login-password-row {
     flex-wrap: wrap;
     gap: 4px;
-  }
-
-  .login-role-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

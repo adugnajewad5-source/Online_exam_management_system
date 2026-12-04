@@ -12,13 +12,7 @@ import {
   getPortalStatusBadgeText,
 } from './registrationPortal.utils';
 
-export interface StudentRegistrationPortalSectionProps {
-  embedded?: boolean;
-}
-
-export function StudentRegistrationPortalSection({
-  embedded = false,
-}: StudentRegistrationPortalSectionProps) {
+export function StudentRegistrationPortalSection() {
   const queryClient = useQueryClient();
   const [selectedIsOpen, setSelectedIsOpen] = useState<boolean | null>(null);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
@@ -95,7 +89,7 @@ export function StudentRegistrationPortalSection({
 
   return (
     <section
-      className={embedded ? 'admin-portal-card admin-portal-card--embedded' : 'admin-portal-card'}
+      className="admin-portal-card"
       aria-labelledby="student-portal-management-title"
     >
       <div className="admin-portal-card__header">
