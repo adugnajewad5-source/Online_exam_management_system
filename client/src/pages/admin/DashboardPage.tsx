@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { AdminFeatureCard } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
 import { apiClient } from '../../lib/axios';
+import { fetchAdminRegistrationPortalStatus } from '../../lib/registrationPortalApi';
 import { adminSections } from './adminNavigation';
 
 interface PendingApplicant {
@@ -67,6 +68,11 @@ export default function AdminDashboardPage() {
       );
       return data.data;
     },
+  });
+
+  const portalStatus = useQuery({
+    queryKey: ['admin', 'registration-portal'],
+    queryFn: fetchAdminRegistrationPortalStatus,
   });
 
   const applicationDetail = applications.isPending
@@ -217,6 +223,25 @@ export default function AdminDashboardPage() {
             Open applications <span aria-hidden="true">→</span>
           </Link>
         </div>
+        {portalStatus.isSuccess && (
+          <div className="admin-portal-overview-bar">
+            <span
+              className={`admin-status-pill ${
+                portalStatus.data.isOpen
+                  ? 'admin-status-pill--active'
+                  : 'admin-status-pill--deactivated'
+              }`}
+            >
+              <span className="status-dot" aria-hidden="true" />
+              {portalStatus.data.isOpen
+                ? 'OPEN — Students can register.'
+                : 'CLOSED — New student registration is disabled.'}
+            </span>
+            <Link className="admin-text-link" to="/admin/registration-portal">
+              Manage Student Registration Portal <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        )}
         {applications.isPending && (
           <ContentState
             kind="loading"

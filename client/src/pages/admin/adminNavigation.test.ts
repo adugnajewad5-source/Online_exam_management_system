@@ -68,6 +68,7 @@ describe('admin navigation', () => {
       exams: 'View exams',
       grading: 'View grading',
       results: 'View results',
+      'registration-portal': 'Manage portal',
       'question-bank': 'View question bank',
       'audit-logs': 'View audit logs',
     };

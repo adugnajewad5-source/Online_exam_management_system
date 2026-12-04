@@ -12,6 +12,7 @@ import { TeacherManagementSection } from './teachers/TeacherManagementSection';
 import { AdminExamsSection } from './exams/AdminExamsSection';
 import { AdminQuestionBankSection } from './questionBank/AdminQuestionBankSection';
 import { AdminResultsSection } from './results/AdminResultsSection';
+import { StudentRegistrationPortalSection } from './portal/StudentRegistrationPortalSection';
 
 interface PendingApplicant {
   id: string;
@@ -153,7 +154,9 @@ export default function AdminSectionPage() {
                 {section.available
                   ? section.key === 'applications'
                     ? 'Pending student applications from the account service.'
-                    : section.key === 'teachers'
+                    : section.key === 'registration-portal'
+                      ? 'Configure whether new students can submit registration applications.'
+                      : section.key === 'teachers'
                       ? 'Teacher directory and account management from the user service.'
                       : section.key === 'courses'
                         ? 'Course catalog, academic terms, and class sections.'
@@ -203,11 +206,16 @@ export default function AdminSectionPage() {
           />
         )}
 
+        {section.key === 'registration-portal' && <StudentRegistrationPortalSection />}
         {section.key === 'teachers' && <TeacherManagementSection />}
         {section.key === 'courses' && <AcademicManagementSection />}
         {section.key === 'exams' && <AdminExamsSection />}
         {section.key === 'question-bank' && <AdminQuestionBankSection />}
         {(section.key === 'results' || section.key === 'grading') && <AdminResultsSection />}
+
+        {section.key === 'applications' && (
+          <StudentRegistrationPortalSection embedded />
+        )}
 
         {section.key === 'applications' && applications.isPending && (
           <ContentState

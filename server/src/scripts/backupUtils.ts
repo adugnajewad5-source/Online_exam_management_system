@@ -31,6 +31,7 @@ export const APPLICATION_COLLECTIONS = [
   'fidsequences',
   'notifications',
   'auditlogs',
+  'systemsettings',
 ];
 
 /**

@@ -10,6 +10,10 @@ import { recordAuditEvent } from '../audit/audit.service';
 import { sendCriticalNotification } from '../notifications/notifications.service';
 import { AuthSession } from '../auth/session.model';
 import { User, UserDocument } from '../auth/user.model';
+import {
+  getRegistrationPortalStatus,
+  updateRegistrationPortalStatus,
+} from '../auth/registrationPortal.service';
 import { Class } from '../academic/class.model';
 import { FidSequence } from './fidSequence.model';
 import {
@@ -36,6 +40,11 @@ const deadLetterQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+const registrationPortalUpdateSchema = z
+  .object({
+    isOpen: z.boolean(),
+  })
+  .strict();
 
 function assertUniversityEmail(email: string): void {
   const domain = env.UNIVERSITY_EMAIL_DOMAIN.toLowerCase();
@@ -53,6 +62,26 @@ function asyncRoute(
 }
 
 router.use(authenticateToken, requireRole(UserRole.ADMIN));
+
+router.get('/registration-portal', asyncRoute(async (_req, res) => {
+  const portalStatus = await getRegistrationPortalStatus();
+  res.json({
+    success: true,
+    data: portalStatus,
+  });
+}));
+
+router.patch('/registration-portal', asyncRoute(async (req, res) => {
+  const { isOpen } = registrationPortalUpdateSchema.parse(req.body);
+  const updated = await updateRegistrationPortalStatus(isOpen, req.user!.id);
+  res.json({
+    success: true,
+    data: updated,
+    message: updated.isOpen
+      ? 'Student registration portal is now OPEN. Students can register.'
+      : 'Student registration portal is now CLOSED. New student registration is disabled.',
+  });
+}));
 
 router.get('/students/pending', asyncRoute(async (_req, res) => {
   const users = await User.find({

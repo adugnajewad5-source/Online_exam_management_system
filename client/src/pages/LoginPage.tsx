@@ -1,9 +1,12 @@
 import { FormEvent, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import axios from 'axios';
 import type { ApiSuccess, ProfilePhotoDto } from '@exam-system/shared';
 import { UserRole } from '@exam-system/shared';
 import { apiClient } from '../lib/axios';
 import { queryClient } from '../lib/queryClient';
+import { fetchPublicRegistrationPortalStatus } from '../lib/registrationPortalApi';
 import { useAuthStore } from '../store/authStore';
 import {
   ROLE_PORTAL_OPTIONS,
@@ -31,7 +34,11 @@ interface LoginResponseData {
   };
 }
 
-export default function LoginPage() {
+export interface LoginPageProps {
+  initialMode?: 'signin' | 'apply';
+}
+
+export default function LoginPage({ initialMode = 'signin' }: LoginPageProps = {}) {
   const navigate = useNavigate();
   const setAuth = useAuthStore((state) => state.setAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -47,10 +54,18 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors & ApplicationFieldErrors>({});
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isApplying, setIsApplying] = useState(false);
+  const [isApplying, setIsApplying] = useState(initialMode === 'apply');
   const [applicationSubmitted, setApplicationSubmitted] = useState(false);
 
   const submitLockRef = useRef(false);
+
+  const portalStatusQuery = useQuery({
+    queryKey: ['registration-portal-status'],
+    queryFn: fetchPublicRegistrationPortalStatus,
+    enabled: isApplying,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
 
   if (isAuthenticated && currentUser) {
     return <Navigate to={getDashboardPathForRole(currentUser.role)} replace />;
@@ -87,6 +102,18 @@ export default function LoginPage() {
     const trimmedName = name.trim();
 
     if (isApplying) {
+      if (portalStatusQuery.isPending) {
+        setError('Checking student registration portal status. Please wait a moment.');
+        return;
+      }
+      if (portalStatusQuery.isError) {
+        setError('Unable to verify registration portal status. Please retry before submitting.');
+        return;
+      }
+      if (portalStatusQuery.data && !portalStatusQuery.data.isOpen) {
+        setError('Student registration is currently closed.');
+        return;
+      }
       const validationErrors = validateApplicationFields({
         name: trimmedName,
         email: trimmedEmail,
@@ -155,6 +182,21 @@ export default function LoginPage() {
 
       navigate(getDashboardPathForRole(data.data.user.role), { replace: true });
     } catch (requestError: unknown) {
+      if (
+        isApplying &&
+        axios.isAxiosError(requestError) &&
+        requestError.response?.status === 403 &&
+        (requestError.response.data as { error?: { code?: string } } | undefined)?.error?.code ===
+          'REGISTRATION_CLOSED'
+      ) {
+        queryClient.setQueryData(['registration-portal-status'], {
+          isOpen: false,
+          status: 'CLOSED',
+        });
+        void queryClient.invalidateQueries({ queryKey: ['registration-portal-status'] });
+        setError('');
+        return;
+      }
       setError(extractAuthErrorMessage(requestError, isApplying));
     } finally {
       submitLockRef.current = false;
@@ -325,8 +367,55 @@ export default function LoginPage() {
                 Your application is pending. You cannot sign in until an administrator approves it.
               </span>
             </div>
+          ) : isApplying && portalStatusQuery.isPending ? (
+            <div className="login-portal-notice" role="status">
+              <span className="login-portal-badge login-portal-badge--checking">
+                Checking portal status…
+              </span>
+              <p>Verifying whether the student registration portal is currently open.</p>
+            </div>
+          ) : isApplying && portalStatusQuery.isError ? (
+            <div className="login-portal-notice login-portal-notice--error" role="alert">
+              <p>
+                Could not verify the registration portal status right now. Check your connection and
+                try again.
+              </p>
+              <button
+                type="button"
+                className="login-portal-action"
+                onClick={() => void portalStatusQuery.refetch()}
+              >
+                Retry status check
+              </button>
+            </div>
+          ) : isApplying && portalStatusQuery.isSuccess && !portalStatusQuery.data.isOpen ? (
+            <div className="login-portal-notice login-portal-notice--closed" role="status">
+              <span className="login-portal-badge login-portal-badge--closed">
+                CLOSED — New student registration is disabled.
+              </span>
+              <h3>Student Registration Portal Is Closed</h3>
+              <p>
+                New student registration applications are not currently open. Please contact your
+                college administrator or check back later. Existing approved students can continue
+                signing in.
+              </p>
+              <button
+                type="button"
+                className="login-portal-action"
+                onClick={() => switchMode(false)}
+              >
+                Return to sign in
+              </button>
+            </div>
           ) : (
             <form className="login-form" noValidate aria-busy={isSubmitting} onSubmit={handleSubmit}>
+              {isApplying && portalStatusQuery.data?.isOpen && (
+                <div className="login-portal-open-banner" role="status">
+                  <span className="login-portal-badge login-portal-badge--open">
+                    OPEN — Students can register.
+                  </span>
+                </div>
+              )}
               {isApplying && (
                 <div className="login-field">
                   <label htmlFor="applicant-name">Full name</label>

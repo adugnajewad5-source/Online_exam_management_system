@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactDOMServer from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { UserRole } from '@exam-system/shared';
@@ -26,6 +27,16 @@ import {
   validateApplicationFields,
   validateSignInFields,
 } from '../login.utils';
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+}
 
 function makeAxiosError(status?: number, data?: unknown): AxiosError {
   const config = { headers: new AxiosHeaders() };
@@ -147,10 +158,13 @@ describe('LoginPage and login utilities', () => {
   });
 
   it('renders role selector, email/password fields, and show/hide password control', () => {
+    const qc = createTestQueryClient();
     const html = ReactDOMServer.renderToString(
-      <MemoryRouter initialEntries={['/login']}>
-        <LoginPage />
-      </MemoryRouter>,
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('Ginir Polytechnic College');
@@ -164,6 +178,47 @@ describe('LoginPage and login utilities', () => {
     expect(html).toContain('Apply for an account');
   });
 
+  it('hides student application form and shows professional closed notice when portal is CLOSED', () => {
+    const qc = createTestQueryClient();
+    qc.setQueryData(['registration-portal-status'], {
+      isOpen: false,
+      status: 'CLOSED',
+    });
+
+    const html = ReactDOMServer.renderToString(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage initialMode="apply" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain('CLOSED — New student registration is disabled.');
+    expect(html).toContain('Student Registration Portal Is Closed');
+    expect(html).not.toContain('Submit application');
+  });
+
+  it('renders student application form with OPEN badge when portal is OPEN', () => {
+    const qc = createTestQueryClient();
+    qc.setQueryData(['registration-portal-status'], {
+      isOpen: true,
+      status: 'OPEN',
+    });
+
+    const html = ReactDOMServer.renderToString(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage initialMode="apply" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain('OPEN — Students can register.');
+    expect(html).toContain('applicant-name');
+    expect(html).toContain('confirm-password');
+    expect(html).toContain('Submit application');
+  });
+
   it('redirects already authenticated users away from /login to their role dashboard', () => {
     authStoreMock.isAuthenticated = true;
     authStoreMock.accessToken = 'jwt-token';
@@ -175,13 +230,16 @@ describe('LoginPage and login utilities', () => {
       tokenVersion: 1,
     };
 
+    const qc = createTestQueryClient();
     const html = ReactDOMServer.renderToString(
-      <MemoryRouter initialEntries={['/login']}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/teacher" element={<div>Teacher Workspace</div>} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/login']}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/teacher" element={<div>Teacher Workspace</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(html).not.toContain('Welcome back');

@@ -1229,3 +1229,146 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* ── Student Registration Portal Management ──────────────────────────────── */
+.admin-portal-card {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.admin-portal-card--embedded {
+  margin-bottom: 20px;
+  background: #f8fafc;
+}
+
+.admin-portal-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-portal-card__title {
+  margin: 0;
+  color: #172554;
+  font-family: 'Manrope', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.admin-portal-card__subtitle {
+  margin: 4px 0 0;
+  max-width: 660px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-portal-card__body {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-portal-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-portal-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.admin-portal-option input {
+  margin-top: 3px;
+  accent-color: #1d4ed8;
+}
+
+.admin-portal-option strong {
+  display: block;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.admin-portal-option span {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admin-portal-option.is-selected.is-open {
+  border-color: #10b981;
+  background: #ecfdf5;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, .14);
+}
+
+.admin-portal-option.is-selected.is-closed {
+  border-color: #f43f5e;
+  background: #fff1f2;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, .14);
+}
+
+.admin-portal-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.admin-portal-card__meta {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.admin-portal-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-portal-confirm-copy {
+  margin: 0;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.admin-portal-overview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+@media (max-width: 720px) {
+  .admin-portal-options {
+    grid-template-columns: 1fr;
+  }
+}

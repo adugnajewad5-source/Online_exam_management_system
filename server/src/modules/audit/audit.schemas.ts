@@ -115,6 +115,14 @@ export const teacherStatusChangedDetailsSchema = z
   })
   .strict();
 
+export const studentRegistrationPortalUpdatedDetailsSchema = z
+  .object({
+    isOpen: z.boolean(),
+    previousIsOpen: z.boolean(),
+    adminId: z.string().regex(objectIdRegex, 'Invalid adminId format'),
+  })
+  .strict();
+
 export const studentApplicationApprovedDetailsSchema = z
   .object({
     studentId: z.string().regex(objectIdRegex, 'Invalid studentId format'),
@@ -412,6 +420,7 @@ export const auditActionSchemas: Record<AuditAction, z.ZodTypeAny> = {
   // User
   TEACHER_ACCOUNT_CREATED: teacherAccountCreatedDetailsSchema,
   TEACHER_STATUS_CHANGED: teacherStatusChangedDetailsSchema,
+  STUDENT_REGISTRATION_PORTAL_UPDATED: studentRegistrationPortalUpdatedDetailsSchema,
   STUDENT_APPLICATION_APPROVED: studentApplicationApprovedDetailsSchema,
   STUDENT_APPLICATION_REJECTED: studentApplicationRejectedDetailsSchema,
   PROFILE_PHOTO_UPDATED: profilePhotoUpdatedDetailsSchema,

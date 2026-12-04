@@ -20,6 +20,7 @@ import { QuestionBankItem } from '../modules/questionBank/questionBank.model';
 import { FidSequence } from '../modules/users/fidSequence.model';
 import { CloudinaryCleanupJob } from '../modules/users/cloudinaryCleanup.model';
 import { Notification } from '../models/notification.model';
+import { SystemSetting } from '../models/systemSetting.model';
 
 export interface AppReadinessState {
   isDbConnected: boolean;
@@ -88,6 +89,7 @@ export async function initializeDatabaseIndexes(): Promise<void> {
     FidSequence.init(),
     CloudinaryCleanupJob.init(),
     Notification.init(),
+    SystemSetting.init(),
   ]);
   readiness.areIndexesReady = true;
   logger.info('Database indexes initialized across all 13 models');

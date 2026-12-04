@@ -684,3 +684,86 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.login-portal-open-banner {
+  margin-bottom: 2px;
+}
+
+.login-portal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.login-portal-badge--open {
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.login-portal-badge--closed {
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #9f1239;
+}
+
+.login-portal-badge--checking {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.login-portal-notice {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.login-portal-notice--closed {
+  border-color: #fecdd3;
+  background: #fff8f8;
+}
+
+.login-portal-notice--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.login-portal-notice h3 {
+  margin: 0;
+  color: var(--color-navy-900, #0f2447);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.login-portal-notice p {
+  margin: 0;
+  color: var(--color-ink-secondary, #334155);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.login-portal-action {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--color-navy-900, #0f2447);
+  border-radius: 9px;
+  background: var(--color-navy-900, #0f2447);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-portal-action:hover {
+  background: var(--color-navy-700, #1b3668);
+}

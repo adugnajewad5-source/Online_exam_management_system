@@ -18,6 +18,7 @@ import { authenticateToken } from './auth.middleware';
 import { AuthSession } from './session.model';
 import { User, type UserProfilePhoto } from './user.model';
 import { updateUserProfilePhoto, removeUserProfilePhoto } from '../users/profilePhoto.service';
+import { getRegistrationPortalStatus } from './registrationPortal.service';
 
 const router = Router();
 const passwordSchema = z
@@ -156,15 +157,6 @@ function issueAccessToken(
   );
 }
 
-function registrationIsOpen(now = new Date()): boolean {
-  return Boolean(
-    env.STUDENT_REGISTRATION_START &&
-      env.STUDENT_REGISTRATION_END &&
-      now >= env.STUDENT_REGISTRATION_START &&
-      now < env.STUDENT_REGISTRATION_END,
-  );
-}
-
 async function createSession(user: {
   id: string;
   role: UserRole;
@@ -192,8 +184,17 @@ function asyncRoute(
   };
 }
 
+router.get('/registration-portal', asyncRoute(async (_req, res) => {
+  const portalStatus = await getRegistrationPortalStatus();
+  res.json({
+    success: true,
+    data: portalStatus,
+  });
+}));
+
 router.post('/register', registrationLimiter, asyncRoute(async (req, res) => {
-  if (!registrationIsOpen()) {
+  const portalStatus = await getRegistrationPortalStatus();
+  if (!portalStatus.isOpen) {
     res.status(403).json({
       success: false,
       error: { code: 'REGISTRATION_CLOSED', message: 'Student registration is currently closed' },
