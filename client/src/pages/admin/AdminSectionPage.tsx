@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import type { ApiSuccess } from '@exam-system/shared';
+import type { ApiSuccess, StudentApplicationsResponseDto } from '@exam-system/shared';
 import { Link, useParams } from 'react-router-dom';
 import { AdminModuleIcon } from '../../components/admin/AdminFeatureCard';
 import { ContentState } from '../../components/ui/ContentState';
@@ -14,17 +14,34 @@ import { AdminQuestionBankSection } from './questionBank/AdminQuestionBankSectio
 import { AdminResultsSection } from './results/AdminResultsSection';
 import { StudentRegistrationPortalSection } from './portal/StudentRegistrationPortalSection';
 
-interface PendingApplicant {
-  id: string;
-  name: string;
-  email: string;
-  createdAt: string;
-}
+type ApplicationFilterStatus = 'all' | 'pending' | 'approved' | 'rejected';
 
 interface DecisionResponse {
   id: string;
   applicationStatus: string;
   studentFid?: string;
+}
+
+function getApplicationStatusLabel(status: string): string {
+  switch (status) {
+    case 'approved':
+      return 'Approved';
+    case 'rejected':
+      return 'Rejected';
+    default:
+      return 'Pending review';
+  }
+}
+
+function getApplicationStatusPillClass(status: string): string {
+  switch (status) {
+    case 'approved':
+      return 'admin-status-pill admin-status-pill--active';
+    case 'rejected':
+      return 'admin-status-pill admin-status-pill--deactivated';
+    default:
+      return 'admin-status-pill admin-status-pill--locked';
+  }
 }
 
 function formattedDate(value: string): string {
@@ -46,18 +63,20 @@ export default function AdminSectionPage() {
     message: string;
   } | null>(null);
 
+  const [applicationFilter, setApplicationFilter] =
+    useState<ApplicationFilterStatus>('all');
   const [activeDecision, setActiveDecision] = useState<{
     id: string;
     decision: 'approved' | 'rejected';
   } | null>(null);
 
   const applications = useQuery({
-    queryKey: ['admin', 'pending-applications'],
+    queryKey: ['admin', 'student-applications', applicationFilter],
     queryFn: async () => {
-      const { data } = await apiClient.get<ApiSuccess<{ items: PendingApplicant[] }>>(
-        '/users/students/pending',
+      const { data } = await apiClient.get<ApiSuccess<StudentApplicationsResponseDto>>(
+        `/users/students/applications?status=${applicationFilter}`,
       );
-      return data.data.items;
+      return data.data;
     },
     enabled: section?.key === 'applications',
   });
@@ -83,6 +102,9 @@ export default function AdminSectionPage() {
     onSuccess: (data, variables) => {
       void queryClient.invalidateQueries({
         queryKey: ['admin', 'pending-applications'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['admin', 'student-applications'],
       });
       if (variables.decision === 'approved') {
         const fidDetail = data.studentFid ? ` Assigned FID: ${data.studentFid}.` : '';
@@ -153,7 +175,7 @@ export default function AdminSectionPage() {
               <p>
                 {section.available
                   ? section.key === 'applications'
-                    ? 'Pending student applications from the account service.'
+                    ? 'Submitted student applications, review status, and assigned FIDs.'
                     : section.key === 'registration-portal'
                       ? 'Configure whether new students can submit registration applications.'
                       : section.key === 'teachers'
@@ -228,30 +250,72 @@ export default function AdminSectionPage() {
             onRetry={() => void applications.refetch()}
           />
         )}
-        {section.key === 'applications' && applications.isSuccess && applications.data.length === 0 && (
+        {section.key === 'applications' && applications.isSuccess && (
+          <div className="admin-toolbar" role="region" aria-label="Student application filters" style={{ marginBottom: '16px' }}>
+            <div className="admin-toolbar__filters" style={{ flexWrap: 'wrap', gap: '8px' }}>
+              {(
+                [
+                  { key: 'all', label: `All (${applications.data.counts.all})` },
+                  { key: 'pending', label: `Pending (${applications.data.counts.pending})` },
+                  { key: 'approved', label: `Approved (${applications.data.counts.approved})` },
+                  { key: 'rejected', label: `Rejected (${applications.data.counts.rejected})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={`admin-btn-action ${
+                    applicationFilter === tab.key
+                      ? 'admin-btn-action--status'
+                      : 'admin-btn-action--edit'
+                  }`}
+                  aria-pressed={applicationFilter === tab.key}
+                  onClick={() => setApplicationFilter(tab.key)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {section.key === 'applications' && applications.isSuccess && applications.data.items.length === 0 && (
           <ContentState
             kind="empty"
-            title="No pending applications"
-            message="There are currently no student applications waiting for review."
+            title={
+              applicationFilter === 'pending'
+                ? 'No pending applications'
+                : applicationFilter === 'approved'
+                  ? 'No approved applications'
+                  : applicationFilter === 'rejected'
+                    ? 'No rejected applications'
+                    : 'No student applications'
+            }
+            message={
+              applicationFilter === 'pending'
+                ? 'There are currently no student applications waiting for review.'
+                : 'No student applications match the selected status filter.'
+            }
           />
         )}
-        {section.key === 'applications' && applications.isSuccess && applications.data.length > 0 && (
+        {section.key === 'applications' && applications.isSuccess && applications.data.items.length > 0 && (
           <div className="admin-table-wrap">
             <table className="admin-table">
               <caption className="admin-table__caption">
-                Pending student applications
+                Student applications
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Applicant</th>
                   <th scope="col">University email</th>
+                  <th scope="col">Student FID</th>
                   <th scope="col">Applied</th>
                   <th scope="col">Status</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {applications.data.map((applicant) => {
+                {applications.data.items.map((applicant) => {
+                  const isPending = applicant.applicationStatus === 'pending';
                   const isCurrentApproving =
                     activeDecision?.id === applicant.id &&
                     activeDecision.decision === 'approved';
@@ -264,46 +328,55 @@ export default function AdminSectionPage() {
                     <tr key={applicant.id}>
                       <td className="admin-table__primary">{applicant.name}</td>
                       <td>{applicant.email}</td>
+                      <td>{applicant.studentFid || '—'}</td>
                       <td>{formattedDate(applicant.createdAt)}</td>
                       <td>
-                        <span className="admin-status-pill">
+                        <span className={getApplicationStatusPillClass(applicant.applicationStatus)}>
                           <span className="status-dot" aria-hidden="true" />
-                          Pending review
+                          {getApplicationStatusLabel(applicant.applicationStatus)}
                         </span>
                       </td>
                       <td>
-                        <div className="admin-table__actions">
-                          <button
-                            type="button"
-                            className="admin-btn-action admin-btn-action--approve"
-                            disabled={isRowDisabled}
-                            aria-label={`Approve ${applicant.name}`}
-                            onClick={() =>
-                              decisionMutation.mutate({
-                                studentId: applicant.id,
-                                decision: 'approved',
-                                studentName: applicant.name,
-                              })
-                            }
-                          >
-                            {isCurrentApproving ? 'Approving…' : 'Approve'}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-btn-action admin-btn-action--reject"
-                            disabled={isRowDisabled}
-                            aria-label={`Reject ${applicant.name}`}
-                            onClick={() =>
-                              decisionMutation.mutate({
-                                studentId: applicant.id,
-                                decision: 'rejected',
-                                studentName: applicant.name,
-                              })
-                            }
-                          >
-                            {isCurrentRejecting ? 'Rejecting…' : 'Reject'}
-                          </button>
-                        </div>
+                        {isPending ? (
+                          <div className="admin-table__actions">
+                            <button
+                              type="button"
+                              className="admin-btn-action admin-btn-action--approve"
+                              disabled={isRowDisabled}
+                              aria-label={`Approve ${applicant.name}`}
+                              onClick={() =>
+                                decisionMutation.mutate({
+                                  studentId: applicant.id,
+                                  decision: 'approved',
+                                  studentName: applicant.name,
+                                })
+                              }
+                            >
+                              {isCurrentApproving ? 'Approving…' : 'Approve'}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-btn-action admin-btn-action--reject"
+                              disabled={isRowDisabled}
+                              aria-label={`Reject ${applicant.name}`}
+                              onClick={() =>
+                                decisionMutation.mutate({
+                                  studentId: applicant.id,
+                                  decision: 'rejected',
+                                  studentName: applicant.name,
+                                })
+                              }
+                            >
+                              {isCurrentRejecting ? 'Rejecting…' : 'Reject'}
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ color: '#64748b', fontSize: '12px' }}>
+                            {applicant.applicationStatus === 'approved'
+                              ? 'Approved & stored'
+                              : 'Decision recorded'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

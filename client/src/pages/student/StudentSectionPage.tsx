@@ -69,10 +69,14 @@ export default function StudentSectionPage() {
             name: authUser.name,
             email: authUser.email ?? '',
             role: authUser.role,
+            status: authUser.status,
+            applicationStatus: authUser.applicationStatus,
             studentFid: authUser.studentFid,
+            createdAt: authUser.createdAt,
             ...(authUser.profilePhoto ? { profilePhoto: authUser.profilePhoto } : {}),
           }
         : undefined,
+    initialDataUpdatedAt: 0,
   });
 
   // 2. Enrolled courses
@@ -223,6 +227,29 @@ export default function StudentSectionPage() {
               {copyFeedback && (
                 <div style={{ fontSize: '11px', color: '#16a34a', marginTop: '4px' }}>{copyFeedback}</div>
               )}
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Application Status</div>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: '#065f46', marginTop: '4px' }}>
+                {student?.applicationStatus === 'approved'
+                  ? 'Approved'
+                  : student?.applicationStatus ?? 'Active'}
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Account Status</div>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: '#1e293b', marginTop: '4px' }}>
+                {student?.status === 'active' ? 'Active' : student?.status ?? 'Active'}
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Registered On</div>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: '#1e293b', marginTop: '4px' }}>
+                {student?.createdAt ? formatStudentEnrollmentDate(student.createdAt) : 'Recorded'}
+              </div>
             </div>
 
             <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>

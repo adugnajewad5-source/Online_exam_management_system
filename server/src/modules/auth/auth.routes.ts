@@ -61,8 +61,11 @@ interface PublicUser {
   name: string;
   email: string;
   role: UserRole;
+  status?: UserStatus | undefined;
+  applicationStatus?: ApplicationStatus | undefined;
   studentFid?: string | undefined;
   profilePhoto?: ProfilePhotoDto | undefined;
+  createdAt?: string | undefined;
 }
 
 function publicUser(user: {
@@ -70,14 +73,19 @@ function publicUser(user: {
   name: string;
   email: string;
   role: UserRole;
+  status?: UserStatus | undefined;
+  applicationStatus?: ApplicationStatus | undefined;
   studentFid?: string | undefined;
   profilePhoto?: UserProfilePhoto | undefined;
+  createdAt?: Date | string | undefined;
 }): PublicUser {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
+    ...(user.status ? { status: user.status } : {}),
+    ...(user.applicationStatus ? { applicationStatus: user.applicationStatus } : {}),
     ...(user.studentFid ? { studentFid: user.studentFid } : {}),
     ...(user.profilePhoto
       ? {
@@ -93,6 +101,14 @@ function publicUser(user: {
                 ? user.profilePhoto.uploadedAt
                 : user.profilePhoto.uploadedAt.toISOString(),
           },
+        }
+      : {}),
+    ...(user.createdAt
+      ? {
+          createdAt:
+            typeof user.createdAt === 'string'
+              ? user.createdAt
+              : user.createdAt.toISOString(),
         }
       : {}),
   };
@@ -356,8 +372,11 @@ router.post('/login', authIpLimiter, authAccountLimiter, asyncRoute(async (req, 
         name: user.name,
         email: user.email,
         role: user.role,
+        status: user.status,
+        applicationStatus: user.applicationStatus,
         studentFid: user.studentFid,
         profilePhoto: user.profilePhoto,
+        createdAt: user.createdAt,
       }),
     },
   });
@@ -424,8 +443,11 @@ router.post('/refresh', asyncRoute(async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        status: user.status,
+        applicationStatus: user.applicationStatus,
         studentFid: user.studentFid,
         profilePhoto: user.profilePhoto,
+        createdAt: user.createdAt,
       }),
     },
   });
@@ -486,8 +508,11 @@ router.get('/me', authenticateToken, asyncRoute(async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        status: user.status,
+        applicationStatus: user.applicationStatus,
         studentFid: user.studentFid,
         profilePhoto: user.profilePhoto,
+        createdAt: user.createdAt,
       }),
     },
   });

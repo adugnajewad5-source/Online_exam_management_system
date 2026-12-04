@@ -250,5 +250,165 @@ describe('Student Registration Portal Management End-to-End', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ isOpen: 'yes' });
     expect(invalidPayload.status).toBe(422);
+
+    const studentAppsGet = await request(app)
+      .get('/api/users/students/applications')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentAppsGet.status).toBe(403);
+
+    const teacherAppsGet = await request(app)
+      .get('/api/users/students/applications')
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(teacherAppsGet.status).toBe(403);
+
+    const unauthAppsGet = await request(app).get('/api/users/students/applications');
+    expect(unauthAppsGet.status).toBe(401);
+  });
+
+  test('retains student registration record across admin approval and surfaces it in admin applications & student portal', async () => {
+    await request(app)
+      .patch('/api/users/registration-portal')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isOpen: true })
+      .expect(200);
+
+    const applicantEmail = 'retained.student@university.edu';
+    const registerRes = await request(app).post('/api/auth/register').send({
+      name: 'Retained Student',
+      email: applicantEmail,
+      password: TEST_PASSWORD,
+    });
+    expect(registerRes.status).toBe(201);
+    const createdId = registerRes.body.data.id as string;
+    expect(registerRes.body.data.applicationStatus).toBe('pending');
+
+    // Before approval: visible under pending & all in admin applications
+    const pendingList = await request(app)
+      .get('/api/users/students/applications')
+      .query({ status: 'pending' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pendingList.status).toBe(200);
+    expect(pendingList.body.data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: createdId,
+          email: applicantEmail,
+          applicationStatus: 'pending',
+          status: UserStatus.ACTIVE,
+        }),
+      ]),
+    );
+
+    // Admin approves the application
+    const approveRes = await request(app)
+      .patch(`/api/users/students/${createdId}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'approved' });
+    expect(approveRes.status).toBe(200);
+    const assignedFid = approveRes.body.data.studentFid as string;
+    expect(assignedFid).toMatch(/^FID-\d{4}-\d{6}$/);
+    expect(approveRes.body.data.applicationStatus).toBe('approved');
+
+    // Original MongoDB record is updated in place without duplication
+    const matchingDocs = await User.find({ email: applicantEmail });
+    expect(matchingDocs).toHaveLength(1);
+    const [persistedDoc] = matchingDocs;
+    expect(persistedDoc).toBeDefined();
+    expect(String(persistedDoc!._id)).toBe(createdId);
+    expect(persistedDoc!.name).toBe('Retained Student');
+    expect(persistedDoc!.status).toBe(UserStatus.ACTIVE);
+    expect(persistedDoc!.applicationStatus).toBe('approved');
+    expect(persistedDoc!.studentFid).toBe(assignedFid);
+
+    // Approved student remains visible in Admin Applications (all & approved), with updated counts
+    const allApps = await request(app)
+      .get('/api/users/students/applications')
+      .query({ status: 'all' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(allApps.status).toBe(200);
+    expect(allApps.body.data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: createdId,
+          name: 'Retained Student',
+          email: applicantEmail,
+          applicationStatus: 'approved',
+          status: UserStatus.ACTIVE,
+          studentFid: assignedFid,
+        }),
+      ]),
+    );
+    expect(allApps.body.data.counts.pending).toBe(0);
+    expect(allApps.body.data.counts.approved).toBeGreaterThanOrEqual(2);
+
+    const approvedOnly = await request(app)
+      .get('/api/users/students/applications')
+      .query({ status: 'approved' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(approvedOnly.status).toBe(200);
+    expect(approvedOnly.body.data.items.some((item: { id: string }) => item.id === createdId)).toBe(
+      true,
+    );
+
+    // Pending-only endpoint now returns empty for this student
+    const legacyPending = await request(app)
+      .get('/api/users/students/pending')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(legacyPending.status).toBe(200);
+    expect(legacyPending.body.data.items.some((item: { id: string }) => item.id === createdId)).toBe(
+      false,
+    );
+
+    // Approved student logs in and sees retained application & account metadata in auth/login, auth/me, auth/refresh
+    const loginRes = await request(app).post('/api/auth/login').send({
+      email: applicantEmail,
+      password: TEST_PASSWORD,
+    });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user).toMatchObject({
+      id: createdId,
+      name: 'Retained Student',
+      email: applicantEmail,
+      role: UserRole.STUDENT,
+      status: UserStatus.ACTIVE,
+      applicationStatus: 'approved',
+      studentFid: assignedFid,
+    });
+    expect(loginRes.body.data.user.createdAt).toBeTruthy();
+    expect(loginRes.body.data.user.passwordHash).toBeUndefined();
+
+    const approvedAccessToken = loginRes.body.data.accessToken as string;
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${approvedAccessToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.data.user).toMatchObject({
+      id: createdId,
+      name: 'Retained Student',
+      email: applicantEmail,
+      role: UserRole.STUDENT,
+      status: UserStatus.ACTIVE,
+      applicationStatus: 'approved',
+      studentFid: assignedFid,
+    });
+    expect(meRes.body.data.user.createdAt).toBeTruthy();
+    expect(meRes.body.data.user.passwordHash).toBeUndefined();
+
+    const rawCookies = loginRes.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies)
+      ? rawCookies
+      : rawCookies
+        ? [rawCookies]
+        : [];
+    expect(cookies.length).toBeGreaterThan(0);
+    const refreshRes = await request(app).post('/api/auth/refresh').set('Cookie', cookies);
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.data.user).toMatchObject({
+      id: createdId,
+      applicationStatus: 'approved',
+      status: UserStatus.ACTIVE,
+      studentFid: assignedFid,
+    });
+    expect(refreshRes.body.data.user.createdAt).toBeTruthy();
   });
 });

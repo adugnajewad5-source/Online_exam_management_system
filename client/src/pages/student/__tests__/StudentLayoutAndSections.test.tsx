@@ -122,6 +122,9 @@ describe('Student Layout and Navigation UI', () => {
       email: 'abebe@student.poly.edu',
       role: UserRole.STUDENT,
       studentFid: 'GP-2026-0042',
+      status: 'active',
+      applicationStatus: 'approved',
+      createdAt: '2026-12-01T10:00:00.000Z',
     });
 
     const dashFallbackHtml = ReactDOMServer.renderToString(
@@ -133,6 +136,7 @@ describe('Student Layout and Navigation UI', () => {
     );
     expect(dashFallbackHtml).toContain('>AB<');
     expect(dashFallbackHtml).toContain('Manage photo');
+    expect(dashFallbackHtml).toContain('Application Approved');
     expect(dashFallbackHtml).not.toContain('res.cloudinary.com');
 
     const profileFallbackHtml = ReactDOMServer.renderToString(
@@ -146,6 +150,12 @@ describe('Student Layout and Navigation UI', () => {
     );
     expect(profileFallbackHtml).toContain('Profile Photograph');
     expect(profileFallbackHtml).toContain('Choose Photo');
+    expect(profileFallbackHtml).toContain('Application Status');
+    expect(profileFallbackHtml).toContain('Approved');
+    expect(profileFallbackHtml).toContain('Account Status');
+    expect(profileFallbackHtml).toContain('Active');
+    expect(profileFallbackHtml).toContain('Registered On');
+    expect(profileFallbackHtml).toContain('GP-2026-0042');
     expect(profileFallbackHtml).not.toContain('Remove Photo');
 
     useAuthStore.getState().updateProfilePhoto(samplePhoto, 'student-1');

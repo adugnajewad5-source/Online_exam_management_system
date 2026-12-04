@@ -80,7 +80,32 @@ export interface UserProfileDto {
   name: string;
   email: string;
   role: string;
+  status?: string | undefined;
+  applicationStatus?: string | undefined;
   studentFid?: string | undefined;
   profilePhoto?: ProfilePhotoDto | undefined;
+  createdAt?: string | undefined;
+}
+
+/** Student application record returned to administrators */
+export interface StudentApplicationSummaryDto {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  applicationStatus: string;
+  studentFid?: string | undefined;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentApplicationsResponseDto {
+  items: StudentApplicationSummaryDto[];
+  counts: {
+    all: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
 }
 

@@ -17,16 +17,22 @@ export interface AuthUser {
   tokenVersion: number;
   name?: string;
   email?: string;
+  status?: string;
+  applicationStatus?: string;
   studentFid?: string;
   profilePhoto?: ProfilePhotoDto;
+  createdAt?: string;
 }
 
 interface AuthUserProfileInput {
   name?: string;
   email?: string;
+  status?: string;
+  applicationStatus?: string;
   studentFid?: string;
   role?: UserRole;
   profilePhoto?: ProfilePhotoDto;
+  createdAt?: string;
 }
 
 interface AuthState {
@@ -80,8 +86,11 @@ export const useAuthStore = create<AuthState>((set) => ({
         tokenVersion: payload.tokenVersion,
         name: userProfile?.name,
         email: userProfile?.email,
+        status: userProfile?.status,
+        applicationStatus: userProfile?.applicationStatus,
         studentFid: userProfile?.studentFid,
         profilePhoto: userProfile?.profilePhoto,
+        createdAt: userProfile?.createdAt,
       },
     });
     return true;

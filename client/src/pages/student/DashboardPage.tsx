@@ -59,10 +59,14 @@ export default function StudentDashboardPage() {
             name: authUser.name,
             email: authUser.email ?? '',
             role: authUser.role,
+            status: authUser.status,
+            applicationStatus: authUser.applicationStatus,
             studentFid: authUser.studentFid,
+            createdAt: authUser.createdAt,
             ...(authUser.profilePhoto ? { profilePhoto: authUser.profilePhoto } : {}),
           }
         : undefined,
+    initialDataUpdatedAt: 0,
   });
 
   // 2. Enrolled courses
@@ -193,7 +197,7 @@ export default function StudentDashboardPage() {
           >
             <span className="student-status-badge student-status-badge--active">
               <span className="status-dot" aria-hidden="true" />
-              Active Enrollment
+              {student?.applicationStatus === 'approved' ? 'Application Approved' : 'Active Account'}
             </span>
             <button
               ref={photoTriggerRef}

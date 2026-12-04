@@ -135,6 +135,7 @@ function getBrowserRouter(): ReturnType<typeof createBrowserRouter> {
         ),
         children: [
           { index: true, element: withSuspense(StudentDashboardPage) },
+          { path: 'dashboard', element: <Navigate to="/student" replace /> },
           { path: ':section', element: withSuspense(StudentSectionPage) },
         ],
       },

@@ -45,6 +45,16 @@ const registrationPortalUpdateSchema = z
     isOpen: z.boolean(),
   })
   .strict();
+const studentApplicationsQuerySchema = z.object({
+  status: z
+    .enum([
+      'all',
+      ApplicationStatus.PENDING,
+      ApplicationStatus.APPROVED,
+      ApplicationStatus.REJECTED,
+    ])
+    .default('all'),
+});
 
 function assertUniversityEmail(email: string): void {
   const domain = env.UNIVERSITY_EMAIL_DOMAIN.toLowerCase();
@@ -80,6 +90,64 @@ router.patch('/registration-portal', asyncRoute(async (req, res) => {
     message: updated.isOpen
       ? 'Student registration portal is now OPEN. Students can register.'
       : 'Student registration portal is now CLOSED. New student registration is disabled.',
+  });
+}));
+
+router.get('/students/applications', asyncRoute(async (req, res) => {
+  const { status } = studentApplicationsQuerySchema.parse(req.query);
+  const baseFilter = {
+    role: UserRole.STUDENT,
+    applicationStatus: {
+      $in: [
+        ApplicationStatus.PENDING,
+        ApplicationStatus.APPROVED,
+        ApplicationStatus.REJECTED,
+      ],
+    },
+  };
+  const filter =
+    status === 'all'
+      ? baseFilter
+      : { role: UserRole.STUDENT, applicationStatus: status };
+
+  const [users, groupedCounts] = await Promise.all([
+    User.find(filter)
+      .select('_id name email status applicationStatus studentFid createdAt updatedAt')
+      .sort({ createdAt: -1 })
+      .limit(200),
+    User.aggregate<{ _id: ApplicationStatus; count: number }>([
+      { $match: baseFilter },
+      { $group: { _id: '$applicationStatus', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const countMap = new Map<string, number>(
+    groupedCounts.map((entry) => [entry._id, entry.count]),
+  );
+  const pending = countMap.get(ApplicationStatus.PENDING) ?? 0;
+  const approved = countMap.get(ApplicationStatus.APPROVED) ?? 0;
+  const rejected = countMap.get(ApplicationStatus.REJECTED) ?? 0;
+
+  res.json({
+    success: true,
+    data: {
+      items: users.map((user) => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        status: user.status,
+        applicationStatus: user.applicationStatus ?? ApplicationStatus.PENDING,
+        ...(user.studentFid ? { studentFid: user.studentFid } : {}),
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      })),
+      counts: {
+        all: pending + approved + rejected,
+        pending,
+        approved,
+        rejected,
+      },
+    },
   });
 }));
 
